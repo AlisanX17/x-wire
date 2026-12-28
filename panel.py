@@ -29,9 +29,13 @@ def account(d,s):
     for p in d['peers']:
         c=s.get(p['pub'])
         if not c: p['last']=[0,0]; continue
+        p['seen']=max(p.get('seen',0),c['seen'])
+        day=d.setdefault('daily',{}); today=time.strftime('%Y-%m-%d'); before=p['down']+p['up']
         for i,(k,f) in enumerate((('rx','up'),('tx','down'))):
             p[f]+=c[k]-p['last'][i] if c[k]>=p['last'][i] else c[k]
         p['last']=[c['rx'],c['tx']]
+        day[today]=day.get(today,0)+p['down']+p['up']-before
+        for old in sorted(day)[:-30]: del day[old]
 def watch():
     while True:
         time.sleep(10)
@@ -80,7 +84,8 @@ class H(BaseHTTPRequestHandler):
         d=load()
         if self.path=='/api/peers':
             s=stats()
-            return self.send(200,[{**{k:p[k] for k in ('id','name','ip','on','limit','start','exp','down','up')},'state':state(p),'seen':s.get(p['pub'],{}).get('seen',0)} for p in d['peers']])
+            return self.send(200,[{**{k:p[k] for k in ('id','name','ip','on','limit','start','exp','down','up')},'state':state(p),'seen':max(p.get('seen',0),s.get(p['pub'],{}).get('seen',0))} for p in d['peers']])
+        if self.path=='/api/traffic': return self.send(200,d.get('daily',{}))
         m=re.fullmatch(r'/api/(conf|qr)/(\w+)',self.path)
         p=m and next((p for p in d['peers'] if p['id']==m[2]),None)
         if not p: return self.send(404,{})

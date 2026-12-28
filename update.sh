@@ -7,5 +7,7 @@ B=/opt/wgpanel/backup-$(date +%s); mkdir -p $B
 cp /opt/wgpanel/panel.py /opt/wgpanel/index.html /etc/wgpanel/db.json $B/
 install -m644 panel.py index.html /opt/wgpanel/
 if [[ -f font.woff2 ]]; then install -m644 font.woff2 /opt/wgpanel/; fi
+# A private font in /root/font.woff2 takes priority over the bundled one.
+if [[ -f /root/font.woff2 ]]; then install -m644 /root/font.woff2 /opt/wgpanel/; fi
 systemctl restart wgp-panel; sleep 2
 systemctl is-active --quiet wgp-panel && echo "Panel updated. Backup: $B" || { echo "Error: check journalctl -u wgp-panel"; exit 1; }

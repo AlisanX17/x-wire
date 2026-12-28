@@ -1,87 +1,92 @@
 <!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>X-WireGuard</title>
 <style>
-@font-face{font-family:SFA;src:url(font.woff2) format("woff2");font-weight:100 900;font-display:swap}
-:root{color-scheme:light;--bg:#eef1f8;--card:#fff;--fg:#141a33;--mute:#6b7394;--line:#e1e5f2;--a:#5b5ce6;--b:#12b8c9;--ok:#10a873;--warn:#d98a0b;--bad:#dc4560}
-:root[data-theme=dark]{color-scheme:dark;--bg:#0b0e1c;--card:#141830;--fg:#e9ebfa;--mute:#8f96bb;--line:#252b4a;--a:#8485ff;--b:#35d4e2;--ok:#34d39a;--warn:#f5b342;--bad:#ff6b83}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.7 SFA,Tahoma,sans-serif;transition:background .4s,color .4s}
-.wrap{max-width:1180px;margin:auto;padding:24px 20px 60px}[hidden]{display:none!important}
-button,input,.btn{font:inherit;color:inherit;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:9px 16px;text-decoration:none}
-button,.btn{cursor:pointer;transition:transform .15s,border-color .2s}button:hover,.btn:hover{border-color:var(--a)}button:active{transform:scale(.96)}:focus-visible{outline:2px solid var(--a);outline-offset:2px}
-.main{background:linear-gradient(135deg,var(--a),var(--b));border:0;color:#fff;font-weight:700}
-header,.bar,.row,.acts{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header h1{margin:0;font-size:26px;font-weight:800;margin-inline-end:auto}
-.stats{display:grid;grid-template-columns:repeat(4,1fr);margin:22px 0;background:var(--card);border:1px solid var(--line);border-radius:22px}
-.stats div{padding:18px 22px;color:var(--mute)}.stats b{display:block;font-size:30px;color:var(--fg);direction:ltr;text-align:right}
-.bar input{flex:1;min-width:180px}.chip[aria-pressed=true]{background:var(--fg);color:var(--bg)}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:16px;margin-top:18px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:20px;animation:in .45s both;transition:transform .25s,border-color .25s}
-.card:hover{transform:translateY(-3px);border-color:var(--a)}@keyframes in{from{opacity:0;transform:translateY(14px)}}
-.name{font-size:19px;font-weight:700;margin-inline-end:auto;direction:ltr}.st{color:var(--mute);font-size:13px}
-.dot{width:10px;height:10px;border-radius:50%;background:var(--line)}.online .dot{background:var(--ok);animation:pulse 1.8s infinite}@keyframes pulse{from{box-shadow:0 0 0 0 var(--ok)}to{box-shadow:0 0 0 9px transparent}}
-.mid{display:flex;align-items:center;gap:18px;margin:16px 0}.ring{position:relative;width:118px;height:118px;flex:none}.ring svg{transform:rotate(-90deg)}
-.ring circle{fill:none;stroke-width:9;stroke:var(--line)}.ring .v{stroke:var(--c);stroke-linecap:round;stroke-dasharray:100;transition:stroke-dashoffset .9s cubic-bezier(.2,.8,.2,1),stroke .3s}
-.ring span{position:absolute;inset:0;display:grid;place-content:center;text-align:center;font-weight:800;font-size:17px}.ring small{font-size:11px;color:var(--mute);font-weight:400}
-dl{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;margin:0;flex:1;font-size:14px}dt{color:var(--mute)}dd{margin:0;text-align:left;font-weight:600}
-.time{height:6px;background:var(--line);border-radius:9px;overflow:hidden}.time i{display:block;height:100%;background:linear-gradient(90deg,var(--b),var(--a));transition:width .9s}
-.acts{margin-top:14px;gap:6px}.acts>*{font-size:13px;padding:6px 11px}.sw{margin-inline-start:auto;width:52px;height:30px;padding:3px!important;border-radius:30px;display:flex;background:var(--line)}
-.sw:after{content:"";width:22px;height:22px;border-radius:50%;background:#fff;transition:margin .25s}.sw[aria-checked=true]{background:var(--ok)}.sw[aria-checked=true]:after{margin-inline-start:22px}
-dialog{border:1px solid var(--line);border-radius:22px;background:var(--card);color:var(--fg);padding:24px;width:min(92vw,380px)}dialog[open]{animation:pop .25s}@keyframes pop{from{opacity:0;transform:scale(.92)}}
-dialog::backdrop{background:#05071299;backdrop-filter:blur(6px)}dialog h2{margin:0 0 14px}label{display:block;margin-bottom:12px;color:var(--mute)}label input{display:block;width:100%;color:var(--fg)}
-dialog img{width:100%;background:#fff;border-radius:14px;padding:10px}
-#login{max-width:360px;margin:18vh auto;background:var(--card);border:1px solid var(--line);border-radius:26px;padding:30px;animation:in .5s}#login input,#login button{width:100%;margin-top:12px}
-#msg{position:fixed;bottom:20px;inset-inline:0;margin:auto;width:max-content;max-width:90vw;background:var(--bad);color:#fff;padding:8px 18px;border-radius:12px;z-index:9}#msg:empty{display:none}
-@media(max-width:720px){.stats{grid-template-columns:1fr 1fr}.grid{grid-template-columns:1fr}}
+@font-face{font-family:F;src:url(font.woff2) format("woff2");font-weight:100 900;font-display:swap}
+:root{color-scheme:dark;--bg:#09090b;--side:#0e0e11;--card:#141417;--fg:#f3f2ee;--mute:#8e8d96;--line:#24242a;--a:#d9b25f;--ok:#4fd39b;--warn:#f0ad4e;--bad:#f4717a}
+:root[data-theme=light]{color-scheme:light;--bg:#f4f4f6;--side:#fff;--card:#fff;--fg:#18181d;--mute:#72717c;--line:#e5e4e9;--a:#a8791c;--ok:#139a66;--warn:#c67a0c;--bad:#d3404e}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.7 F,Tahoma,sans-serif;transition:background .3s}[hidden]{display:none!important}
+button,input,select,.btn{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 14px;text-decoration:none}
+button,.btn{cursor:pointer;transition:border-color .2s,transform .15s}button:hover,.btn:hover{border-color:var(--a)}button:active{transform:scale(.96)}:focus-visible{outline:2px solid var(--a)}
+svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.gold{background:var(--a);border-color:var(--a);color:#16120a;font-weight:700;box-shadow:0 8px 24px -10px var(--a)}
+#app{display:grid;grid-template-columns:260px minmax(0,1fr);min-height:100vh}
+aside{background:var(--side);border-inline-end:1px solid var(--line);padding:24px 16px;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:6px}
+.logo{font-size:20px;font-weight:800;padding:0 10px 24px}
+aside button{display:flex;gap:12px;align-items:center;background:none;border-color:transparent;color:var(--mute);text-align:start;padding:12px 14px}
+aside button[aria-current=true]{color:var(--a);background:color-mix(in srgb,var(--a) 11%,transparent);font-weight:700}aside #out{margin-top:auto}
+header{display:flex;gap:10px;align-items:center;padding:18px 32px;border-bottom:1px solid var(--line)}h1{margin:0;font-size:22px;margin-inline-end:auto}
+main{padding:28px 32px}section{animation:in .4s}@keyframes in{from{opacity:0;transform:translateY(12px)}}
+.four{display:grid;grid-template-columns:repeat(4,1fr);gap:18px}.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:22px}
+.four .card{color:var(--mute);transition:transform .25s,border-color .25s}.four .card:hover{transform:translateY(-4px);border-color:var(--a)}
+.four div div{display:flex;justify-content:space-between}.four b{display:block;font-size:32px;color:var(--fg);margin-top:14px}
+.two{display:grid;grid-template-columns:2fr 1fr;gap:18px;margin-top:18px}h2{font-size:17px;margin:0 0 14px}
+#chart{width:100%;height:240px;direction:ltr;overflow:visible}#chart path.l{fill:none;stroke:var(--a);stroke-width:2.5;vector-effect:non-scaling-stroke}
+.draw{animation:draw 1s ease-out}@keyframes draw{from{clip-path:inset(0 0 0 100%)}to{clip-path:inset(0)}}
+.donut{display:block;width:180px;margin:auto;transform:rotate(-90deg)}.donut circle{fill:none;stroke-width:4;transition:stroke-dasharray .8s,stroke-dashoffset .8s}
+.leg div{display:flex;gap:8px;align-items:center}.leg i{width:10px;height:10px;border-radius:3px;background:var(--c)}.leg b{margin-inline-start:auto}
+.bar{display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap}.bar input{flex:1;min-width:180px}
+.scroll{overflow-x:auto;padding:0}table{width:100%;border-collapse:collapse;white-space:nowrap}th,td{padding:15px 18px;text-align:start;border-bottom:1px solid var(--line)}th{color:var(--mute);font-weight:400;font-size:13px}tbody tr:hover{background:color-mix(in srgb,var(--a) 5%,transparent)}tr:last-child td{border:0}
+small{display:block;color:var(--mute);font-size:12px}.pill{display:inline-flex;gap:7px;align-items:center;padding:2px 12px;border-radius:20px;border:1px solid color-mix(in srgb,var(--c) 35%,transparent);background:color-mix(in srgb,var(--c) 10%,transparent);color:var(--c);font-size:13px}
+.pill:before{content:"";width:7px;height:7px;border-radius:9px;background:var(--c)}.live:before{animation:pulse 1.6s infinite}@keyframes pulse{from{box-shadow:0 0 0 0 var(--c)}to{box-shadow:0 0 0 7px transparent}}
+.meter{width:200px;height:6px;border-radius:9px;background:var(--line);overflow:hidden;margin:4px 0}.meter i{display:block;height:100%;background:var(--c);transition:width .8s}
+td .acts{display:flex;gap:6px}.acts>*{padding:7px!important;display:flex}.sw{width:46px;height:28px;border-radius:30px;background:var(--line);padding:3px!important}.sw:after{content:"";width:20px;height:20px;border-radius:50%;background:#fff;transition:margin .25s}.sw[aria-checked=true]{background:var(--ok)}.sw[aria-checked=true]:after{margin-inline-start:18px}
+dialog{background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:22px;padding:24px;width:min(92vw,390px)}dialog[open]{animation:in .25s}dialog::backdrop{background:#000a;backdrop-filter:blur(6px)}
+label{display:block;margin-bottom:12px;color:var(--mute)}label input{display:block;width:100%;color:var(--fg)}dialog img{width:100%;background:#fff;padding:10px;border-radius:14px;margin-bottom:12px}
+#login{width:min(92vw,360px);margin:18vh auto}#login input,#login button{width:100%;margin-top:12px}
+#msg{position:fixed;bottom:90px;inset-inline:0;margin:auto;width:max-content;max-width:90vw;background:var(--bad);color:#fff;padding:8px 18px;border-radius:12px}#msg:empty{display:none}
+@media(max-width:1100px){.four{grid-template-columns:1fr 1fr}.two{grid-template-columns:1fr}}
+@media(max-width:760px){#app{display:block;padding-bottom:80px}aside{position:fixed;top:auto;bottom:0;inset-inline:0;height:auto;flex-direction:row;justify-content:space-around;padding:8px;z-index:5}.logo{display:none}aside #out{margin:0}header,main{padding:16px}.four{gap:10px}.four .card{padding:14px}.four b{font-size:22px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
-<form id="login" hidden><h2>ورود به X-WireGuard</h2><input type="password" id="pw" placeholder="رمز عبور" autocomplete="current-password"><button class="main">ورود</button></form>
-<div class="wrap" id="app" hidden>
-<header><h1>X-WireGuard</h1><button id="theme">تغییر پوسته</button><button id="out">خروج</button><button class="main" id="new">کاربر جدید</button></header>
-<section class="stats"><div>کاربران<b id="s0">0</b></div><div>آنلاین<b id="s1">0</b></div><div>فعال<b id="s2">0</b></div><div>مصرف کل<b id="s3">0</b></div></section>
-<div class="bar"><input id="q" placeholder="جستجوی کاربر"><button class="chip" data-f="all" aria-pressed="true">همه</button><button class="chip" data-f="online">آنلاین</button><button class="chip" data-f="active">فعال</button><button class="chip" data-f="stopped">غیرفعال و تمام‌شده</button></div>
-<div class="grid" id="grid"></div><p id="empty" class="st"></p></div>
-<dialog id="edit"><form id="ef"><h2 id="et"></h2><label id="ln">نام (انگلیسی)<input id="name" dir="ltr" maxlength="15"></label><label>حجم به گیگابایت (۰ یعنی نامحدود)<input id="gb" type="number" min="0" step="any"></label><label>مدت به روز از امروز (۰ یعنی نامحدود)<input id="days" type="number" min="0"></label><label id="lr"><span class="row"><input id="reset" type="checkbox" style="width:auto"> صفر کردن حجم مصرف‌شده</span></label><div class="row"><button class="main">ذخیره</button><button type="button" data-close>انصراف</button></div></form></dialog>
-<dialog id="qr"><h2 id="qn"></h2><img id="qi" alt="کد QR کانفیگ"><button data-close>بستن</button></dialog>
-<div id="msg" role="alert"></div>
+<form id="login" class="card" hidden><h2>ورود به X-WireGuard</h2><input type="password" id="pw" placeholder="رمز عبور" autocomplete="current-password"><button class="gold">ورود</button></form>
+<div id="app" hidden><aside><div class="logo">X-WireGuard</div><button data-v="dash" aria-current="true" data-i="grid">داشبورد</button><button data-v="users" data-i="users">کاربران</button><button data-v="online" data-i="wifi">آنلاین‌ها</button><button id="out" data-i="exit">خروج</button></aside>
+<div><header><h1 id="title">داشبورد</h1><button id="theme" data-i="moon" aria-label="تغییر پوسته"></button><button class="gold" id="new">کاربر جدید</button></header><main>
+<section id="dash"><div class="four" id="stats"></div><div class="two"><div class="card"><h2>ترافیک ۳۰ روز گذشته</h2><small id="total"></small><svg id="chart" viewBox="0 0 600 200" preserveAspectRatio="none"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#d9b25f" stop-opacity=".35"/><stop offset="1" stop-color="#d9b25f" stop-opacity="0"/></linearGradient></defs><path class="f" fill="url(#g)"/><path class="l"/></svg></div><div class="card"><h2>وضعیت کاربران</h2><svg class="donut" viewBox="0 0 40 40" id="donut"></svg><div class="leg" id="leg"></div></div></div></section>
+<section id="list" hidden><div class="bar"><input id="q" placeholder="جستجوی نام کاربر"><select id="f"><option value="">همه وضعیت‌ها</option><option value="active">فعال</option><option value="off">غیرفعال</option><option value="full">اتمام حجم</option><option value="expired">منقضی‌شده</option></select></div><div class="card scroll"><table><thead><tr><th>کاربر</th><th>وضعیت</th><th>مصرف</th><th>اعتبار</th><th>آخرین اتصال</th><th>عملیات</th></tr></thead><tbody id="rows"></tbody></table></div><p id="empty"></p></section></main></div></div>
+<dialog id="edit"><form id="ef"><h2 id="et"></h2><label id="ln">نام (انگلیسی)<input id="name" dir="ltr" maxlength="15"></label><label>حجم به گیگابایت (۰ یعنی نامحدود)<input id="gb" type="number" min="0" step="any"></label><label>مدت به روز از امروز (۰ یعنی نامحدود)<input id="days" type="number" min="0"></label><label id="lr"><input id="reset" type="checkbox" style="display:inline;width:auto"> صفر کردن مصرف</label><button class="gold">ذخیره</button> <button type="button" data-close>انصراف</button></form></dialog>
+<dialog id="qr"><h2 id="qn"></h2><img id="qi" alt="کد QR کانفیگ"><button data-close>بستن</button></dialog><div id="msg" role="alert"></div>
 <script>
-const $=i=>document.getElementById(i),cards=new Map;let peers=[],filter='all',cur=null;
-const theme=t=>{document.documentElement.dataset.theme=t;try{localStorage.t=t}catch{}};
-let saved;try{saved=localStorage.t}catch{}theme(saved||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'));
+const $=i=>document.getElementById(i),all=s=>document.querySelectorAll(s);
+const I={grid:'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',users:'M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-8 14-8 14 0M17 4a4 4 0 010 7M18 15c3 1 4 3 4 6',wifi:'M2 9q10-9 20 0M5 13q7-6 14 0M9 17q3-2 6 0M12 20h0',exit:'M10 4H4v16h6M9 12h12M17 8l4 4-4 4',moon:'M20 14A8 8 0 0110 4a8 8 0 1010 10z',qr:'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2z',down:'M12 4v12M7 11l5 5 5-5M5 20h14',renew:'M20 12a8 8 0 11-3-6M18 3v4h-4',edit:'M4 20l4-1L19 8l-3-3L5 16z',del:'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13'};
+const icon=n=>`<svg class="i" viewBox="0 0 24 24"><path d="${I[n]}"/></svg>`;all('[data-i]').forEach(e=>e.insertAdjacentHTML('afterbegin',icon(e.dataset.i)));
+let peers=[],daily={},view='dash',cur=null,drawn='',timer;
+const theme=t=>{document.documentElement.dataset.theme=t;try{localStorage.t=t}catch{}};try{theme(localStorage.t||'dark')}catch{theme('dark')}
 $('theme').onclick=()=>theme(document.documentElement.dataset.theme=='dark'?'light':'dark');
-const fa=n=>n.toLocaleString('fa-IR',{maximumFractionDigits:1});
-const size=n=>n>=1e9?fa(n/1e9)+' گیگ':n>=1e6?fa(n/1e6)+' مگ':fa(n/1e3)+' کیلو';
-let timer;const show=e=>{$('msg').textContent=e.message;clearTimeout(timer);timer=setTimeout(()=>$('msg').textContent='',4000)};
-const login=()=>{$('app').hidden=true;$('login').hidden=false;document.querySelectorAll('dialog').forEach(d=>d.close())};
-async function api(p,body){const r=await fetch('api/'+p,body&&{method:'POST',headers:{'X-Panel':'1'},body:JSON.stringify(body)});
-if(r.status==401){login();throw Error(p=='login'?'رمز درست نیست':'دوباره وارد شوید')}const j=await r.json();if(!r.ok)throw Error(j.error||'درخواست انجام نشد');return j}
-async function load(){peers=await api('peers');$('login').hidden=true;$('app').hidden=false;render()}
-const act=(p,b)=>api(p,b).then(load).catch(show);
+const fa=n=>n.toLocaleString('fa-IR',{maximumFractionDigits:2}),size=n=>n>=1e9?fa(n/1e9)+' گیگ':n>=1e6?fa(n/1e6)+' مگ':fa(n/1e3)+' کیلو';
+const date=t=>new Date(t*1000).toLocaleDateString('fa-IR'),days=s=>s>=86400?fa(Math.floor(s/86400))+' روز':fa(Math.ceil(s/3600))+' ساعت';
 const online=p=>p.state=='active'&&Date.now()/1000-p.seen<180;
-function make(id){const c=document.createElement('article');c.className='card';
-c.innerHTML='<div class="row"><i class="dot"></i><span class="name"></span><span class="st"></span></div><div class="mid"><div class="ring"><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="15.9"/><circle class="v" cx="20" cy="20" r="15.9" pathLength="100"/></svg><span></span></div><dl><dt>مصرف‌شده</dt><dd></dd><dt>دانلود</dt><dd></dd><dt>آپلود</dt><dd></dd><dt>زمان گذشته</dt><dd></dd><dt>زمان مانده</dt><dd></dd></dl></div><div class="time"><i></i></div><div class="acts"><button data-a="qr">QR</button><a class="btn">دانلود</a><button data-a="edit">ویرایش</button><button data-a="del">حذف</button><button class="sw" role="switch" data-a="sw" aria-label="فعال بودن کانفیگ"></button></div>';
-c.querySelector('a').href='api/conf/'+id;
-c.onclick=e=>{const a=e.target.dataset.a,p=peers.find(x=>x.id==id);if(a=='sw')act('toggle',{id});
-if(a=='del'&&confirm('کاربر '+p.name+' حذف شود؟'))act('delete',{id});if(a=='edit')form(p);
-if(a=='qr'){$('qn').textContent=p.name;$('qi').src='api/qr/'+id;$('qr').showModal()}};return c}
-function render(){const now=Date.now()/1000,q=$('q').value.toLowerCase();let n=0;
-[peers.length,peers.filter(online).length,peers.filter(p=>p.state=='active').length].forEach((v,i)=>$('s'+i).textContent=fa(v));$('s3').textContent=size(peers.reduce((t,p)=>t+p.down+p.up,0));
-for(const[id,c]of cards)if(!peers.some(p=>p.id==id)){c.remove();cards.delete(id)}
-for(const p of peers){let c=cards.get(p.id);if(!c){c=make(p.id);cards.set(p.id,c);$('grid').append(c)}
-const used=p.down+p.up,left=p.limit?Math.max(0,1-used/p.limit):1,q1=s=>c.querySelector(s),dd=c.querySelectorAll('dd');
-q1('.name').textContent=p.name;c.classList.toggle('online',online(p));
-q1('.st').textContent=online(p)?'آنلاین':{active:'آفلاین',off:'غیرفعال',expired:'زمان تمام شده',full:'حجم تمام شده'}[p.state];
-c.style.setProperty('--c',left<=.1?'var(--bad)':left<=.3?'var(--warn)':'var(--a)');q1('.v').style.strokeDashoffset=100-left*100;q1('.v').style.opacity=left?1:0;
-q1('.ring span').innerHTML=p.limit?size(Math.max(0,p.limit-used))+'<br><small>باقی‌مانده</small>':'∞<br><small>نامحدود</small>';
-const days=s=>s>=86400?fa(Math.floor(s/86400))+' روز':fa(Math.ceil(s/3600))+' ساعت';
-[size(used)+(p.limit?' از '+size(p.limit):''),size(p.down),size(p.up),p.exp?days(Math.max(0,Math.min(now,p.exp)-p.start)):'—',p.exp?(now<p.exp?days(p.exp-now):'تمام شده'):'نامحدود'].forEach((v,i)=>dd[i].textContent=v);
-q1('.time i').style.width=(p.exp?Math.max(0,Math.min(1,(p.exp-now)/(p.exp-p.start)))*100:100)+'%';q1('.sw').setAttribute('aria-checked',p.on);
-const vis=p.name.toLowerCase().includes(q)&&(filter=='all'||(filter=='online'?online(p):filter=='active'?p.state=='active':p.state!='active'));c.hidden=!vis;n+=vis}
-$('empty').textContent=n?'':peers.length?'کاربری با این فیلتر پیدا نشد.':'هنوز کاربری ندارید. «کاربر جدید» را بزنید.'}
+const S={active:['فعال','--ok'],off:['غیرفعال','--mute'],full:['اتمام حجم','--warn'],expired:['منقضی‌شده','--bad']};
+const show=e=>{$('msg').textContent=e.message;clearTimeout(timer);timer=setTimeout(()=>$('msg').textContent='',4000)};
+const login=()=>{$('app').hidden=true;$('login').hidden=false;all('dialog').forEach(d=>d.close())};
+async function api(p,b){const r=await fetch('api/'+p,b&&{method:'POST',headers:{'X-Panel':'1'},body:JSON.stringify(b)});
+if(r.status==401){login();throw Error(p=='login'?'رمز درست نیست':'دوباره وارد شوید')}const j=await r.json();if(!r.ok)throw Error(j.error||'درخواست انجام نشد');return j}
+async function load(){[peers,daily]=await Promise.all([api('peers'),api('traffic')]);$('login').hidden=true;$('app').hidden=false;render()}
+const act=(p,b)=>api(p,b).then(load).catch(show);
+function dash(){const used=peers.reduce((t,p)=>t+p.down+p.up,0),keys=[...Array(30)].map((_,i)=>new Date(Date.now()-(29-i)*864e5).toISOString().slice(0,10)),v=keys.map(k=>daily[k]||0);
+$('stats').innerHTML=[['کل کاربران',fa(peers.length),'users'],['آنلاین الان',fa(peers.filter(online).length),'wifi'],['ترافیک امروز',size(v[29]),'down'],['مصرف کاربران',size(used),'grid']].map(([a,b,c])=>`<div class="card"><div>${a}${icon(c)}</div><b>${b}</b></div>`).join('');
+$('total').textContent='مجموع '+size(v.reduce((a,b)=>a+b))+'، بیشترین روز '+size(Math.max(...v));
+const max=Math.max(...v,1),pt=v.map((y,i)=>[i*600/29,195-y/max*180]);let d='M'+pt[0];for(let i=1;i<30;i++){const[x,y]=pt[i],[a,b]=pt[i-1];d+=`C${(a+x)/2},${b} ${(a+x)/2},${y} ${x},${y}`}
+if(d!=drawn){const c=$('chart');c.querySelector('.l').setAttribute('d',d);c.querySelector('.f').setAttribute('d',d+'V200H0Z');if(!drawn)c.classList.add('draw');drawn=d}
+if(!$('donut').children.length)$('donut').innerHTML=Object.values(S).map(([,c])=>`<circle cx="20" cy="20" r="15.915" style="stroke:var(${c})" stroke-dasharray="0 100"/>`).join('');
+let off=0;$('leg').innerHTML=Object.entries(S).map(([k,[n,c]],i)=>{const q=peers.filter(p=>p.state==k).length,pc=peers.length?q/peers.length*100:0,el=$('donut').children[i];el.style.strokeDasharray=pc+' '+(100-pc);el.style.strokeDashoffset=-off;off+=pc;return`<div style="--c:var(${c})"><i></i>${n}<b>${fa(q)}</b></div>`}).join('')}
+function rows(){const now=Date.now()/1000,q=$('q').value.toLowerCase(),f=$('f').value;
+const list=peers.filter(p=>p.name.toLowerCase().includes(q)&&(view=='online'?online(p):!f||p.state==f));
+$('rows').innerHTML=list.map(p=>{const u=p.down+p.up,r=p.limit?Math.min(1,u/p.limit):0,[n,c]=S[p.state];
+return`<tr data-id="${p.id}"><td><b></b><small dir="ltr">${p.ip}</small></td><td><span class="pill ${online(p)?'live':''}" style="--c:var(${c})">${online(p)?'آنلاین':n}</span></td>
+<td>${size(u)} ${p.limit?'از '+size(p.limit):''}<div class="meter" style="--c:var(${r>=.9?'--bad':r>=.7?'--warn':'--a'})"><i style="width:${r*100}%"></i></div><small>${p.limit?size(Math.max(0,p.limit-u))+' باقی‌مانده':'حجم نامحدود'}، دانلود ${size(p.down)}، آپلود ${size(p.up)}</small></td>
+<td>${p.exp?date(p.exp)+`<small>${now<p.exp?days(p.exp-now)+' مانده':'تمام شده'}، ${days(Math.max(0,Math.min(now,p.exp)-p.start))} گذشته</small>`:'بدون انقضا'}</td><td>${p.seen?new Date(p.seen*1000).toLocaleString('fa-IR',{dateStyle:'short',timeStyle:'short'}):'—'}</td>
+<td><div class="acts"><button class="sw" role="switch" aria-checked="${p.on}" data-a="toggle" title="فعال یا غیرفعال"></button><button data-a="qr" title="QR">${icon('qr')}</button><a class="btn" href="api/conf/${p.id}" title="دانلود کانفیگ">${icon('down')}</a><button data-a="renew" title="تمدید ۳۰ روزه">${icon('renew')}</button><button data-a="edit" title="ویرایش">${icon('edit')}</button><button data-a="del" title="حذف">${icon('del')}</button></div></td></tr>`}).join('');
+all('#rows b').forEach((b,i)=>b.textContent=list[i].name);$('empty').textContent=list.length?'':view=='online'?'الان کسی آنلاین نیست.':'کاربری برای نمایش نیست.'}
+function render(){dash();rows()}
+$('rows').onclick=e=>{const t=e.target.closest('[data-a]');if(!t)return;const id=t.closest('tr').dataset.id,p=peers.find(x=>x.id==id),a=t.dataset.a;
+if(a=='toggle')act(a,{id});if(a=='del'&&confirm('کاربر '+p.name+' حذف شود؟'))act('delete',{id});if(a=='edit')form(p);
+if(a=='renew'&&confirm('اعتبار '+p.name+' برای ۳۰ روز از امروز تمدید و مصرف صفر شود؟'))act('edit',{id,gb:p.limit/1e9,days:30,reset:true});
+if(a=='qr'){$('qn').textContent=p.name;$('qi').src='api/qr/'+id;$('qr').showModal()}};
+all('[data-v]').forEach(b=>b.onclick=()=>{view=b.dataset.v;all('[data-v]').forEach(x=>x.setAttribute('aria-current',x==b));$('title').textContent=b.textContent;$('dash').hidden=view!='dash';$('list').hidden=view=='dash';$('f').hidden=view=='online';rows()});
 function form(p){cur=p;$('ef').reset();$('et').textContent=p?'ویرایش '+p.name:'کاربر جدید';$('ln').hidden=!!p;$('lr').hidden=!p;$('gb').value=p?p.limit/1e9:0;$('days').value=p?'':30;$('days').placeholder=p?'خالی = بدون تغییر':'';$('edit').showModal()}
 $('new').onclick=()=>form(null);
-$('ef').onsubmit=e=>{e.preventDefault();const b={gb:$('gb').value,days:$('days').value};
-api(cur?'edit':'add',cur?{...b,id:cur.id,reset:$('reset').checked}:{...b,name:$('name').value.trim()}).then(()=>{$('edit').close();return load()}).catch(e=>{$('edit').close();show(e)})};
-document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
-document.querySelectorAll('.chip').forEach(b=>b.onclick=()=>{filter=b.dataset.f;document.querySelectorAll('.chip').forEach(x=>x.setAttribute('aria-pressed',x==b));render()});
-$('q').oninput=render;$('out').onclick=()=>api('logout',{}).then(login).catch(show);
+$('ef').onsubmit=e=>{e.preventDefault();const b={gb:$('gb').value,days:$('days').value};api(cur?'edit':'add',cur?{...b,id:cur.id,reset:$('reset').checked}:{...b,name:$('name').value.trim()}).then(load).catch(show).finally(()=>$('edit').close())};
+all('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());$('q').oninput=$('f').onchange=rows;
+$('out').onclick=()=>api('logout',{}).then(login).catch(show);
 $('login').onsubmit=e=>{e.preventDefault();api('login',{password:$('pw').value}).then(()=>{$('pw').value='';return load()}).catch(show)};
 load().catch(()=>{});setInterval(()=>{if(!$('app').hidden)load().catch(show)},5000);
 </script></html>

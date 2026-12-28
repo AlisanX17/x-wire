@@ -13,3 +13,5 @@ rm -rf wgp && git clone https://github.com/AlisanX17/X-WireGuard wgp && bash wgp
 ```
 
 تانل: [BackPack](https://github.com/AminMGMT/BackPack) ساخته‌ی AminMGMT
+
+فونت: [Vazirmatn](https://github.com/rastikerdar/vazirmatn) با لایسنس OFL
