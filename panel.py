@@ -11,9 +11,17 @@ def load():
         k=run('wg','genkey'); d={'key':k,'pub':run('wg','pubkey',i=k),'peers':[]}
     for p in d['peers']:
         for f,v in (('limit',0),('start',0),('exp',0),('down',0),('up',0),('last',[0,0])): p.setdefault(f,v)
+        p.setdefault('owner','')
+    d.setdefault('admins',[])
     return d
+def pw(password,salt): return hashlib.pbkdf2_hmac('sha256',password.encode(),bytes.fromhex(salt),200000).hex()
+def rem(p): return max(0,p['limit']-p['down']-p['up'])
+def charge(a,delta):
+    if a:
+        if delta>0 and a['spent']+delta>a['quota']: raise PermissionError('حجم شما کافی نیست')
+        a['spent']=max(0,a['spent']+delta)
 def state(p):
-    if not p['on']: return 'off'
+    if not p['on'] or p.get('hold'): return 'off'
     if p['exp'] and time.time()>=p['exp']: return 'expired'
     if p['limit'] and p['down']+p['up']>=p['limit']: return 'full'
     return 'active'
@@ -74,18 +82,27 @@ class H(BaseHTTPRequestHandler):
         self.end_headers(); self.wfile.write(body)
     def authed(self):
         m=re.search(r'(?:^|; )s=([\w-]+)',self.headers.get('Cookie',''))
-        return bool(m) and S.get(m[1],0)>time.time()
+        t=S.get(m[1]) if m else None
+        if not t or t[0]<time.time(): return False
+        self.sid,self.who=m[1],t[1]
+        return not self.who or any(a['id']==self.who and a['on'] for a in load()['admins'])
     def do_GET(self):
         if self.path=='/': return self.send(200,open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'index.html'),'rb').read(),'text/html; charset=utf-8')
+        if self.path=='/logo.svg':
+            return self.send(200,open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'logo.svg'),'rb').read(),'image/svg+xml')
         if self.path=='/font.woff2':
             f=os.path.join(os.path.dirname(os.path.abspath(__file__)),'font.woff2')
             return self.send(200,open(f,'rb').read(),'font/woff2') if os.path.exists(f) else self.send(404,{})
         if not self.authed(): return self.send(401,{})
         d=load()
+        a=next((a for a in d['admins'] if a['id']==self.who),None)
+        if self.who: d['peers']=[p for p in d['peers'] if p['owner']==self.who]
+        if self.path=='/api/me': return self.send(200,{'owner':not a,'name':a['name'] if a else 'admin','quota':a['quota'] if a else 0,'spent':a['spent'] if a else 0})
+        if self.path=='/api/admins' and not a: return self.send(200,[{**{k:x[k] for k in ('id','name','quota','spent','on')},'users':sum(p['owner']==x['id'] for p in d['peers'])} for x in d['admins']])
         if self.path=='/api/peers':
             s=stats()
             return self.send(200,[{**{k:p[k] for k in ('id','name','ip','on','limit','start','exp','down','up')},'state':state(p),'seen':max(p.get('seen',0),s.get(p['pub'],{}).get('seen',0))} for p in d['peers']])
-        if self.path=='/api/traffic': return self.send(200,d.get('daily',{}))
+        if self.path=='/api/traffic': return self.send(200,{} if a else d.get('daily',{}))
         m=re.fullmatch(r'/api/(conf|qr)/(\w+)',self.path)
         p=m and next((p for p in d['peers'] if p['id']==m[2]),None)
         if not p: return self.send(404,{})
@@ -98,17 +115,45 @@ class H(BaseHTTPRequestHandler):
             if not 0<=n<=4096: return self.send(413,{})
             b=json.loads(self.rfile.read(n) or b'{}')
             if self.path=='/api/login':
-                h=hashlib.pbkdf2_hmac('sha256',str(b.get('password','')).encode(),bytes.fromhex(C['salt']),200000).hex()
-                if not hmac.compare_digest(h,C['hash']):
+                user=str(b.get('user') or 'admin'); secret=str(b.get('password',''))[:200]
+                x=next((x for x in load()['admins'] if x['name']==user and x['on']),None)
+                salt,good,who=(C['salt'],C['hash'],'') if user=='admin' else (x['salt'],x['hash'],x['id']) if x else (C['salt'],'',None)
+                if not hmac.compare_digest(pw(secret,salt),good):
                     with SLOW: time.sleep(1)
                     return self.send(401,{})
-                t=secrets.token_urlsafe(32); S[t]=time.time()+86400
+                t=secrets.token_urlsafe(32); S[t]=(time.time()+86400,who)
                 return self.send(200,{},extra=[('Set-Cookie',f's={t}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=86400')])
             if not self.authed(): return self.send(401,{})
             if self.path=='/api/logout':
-                S.clear(); return self.send(200,{})
+                S.pop(self.sid,None); return self.send(200,{})
             with L:
                 d=load(); account(d,stats())
+                me=next((x for x in d['admins'] if x['id']==self.who),None)
+                if self.path.startswith('/api/admin_'):
+                    if me: return self.send(403,{})
+                    x=next((x for x in d['admins'] if x['id']==b.get('id')),None)
+                    op=self.path[11:]; secret=str(b.get('password',''))
+                    if op in ('add','edit'):
+                        gb=float(b.get('gb') or 0)
+                        if not 0<=gb<=1000000: raise ValueError
+                        if (op=='add' or secret) and len(secret)<8: raise PermissionError('رمز حداقل ۸ کاراکتر باشد')
+                    if op=='add':
+                        name=str(b.get('name',''))
+                        if not re.fullmatch(r'[A-Za-z0-9_-]{3,15}',name) or name=='admin' or any(y['name']==name for y in d['admins']): raise PermissionError('نام فروشنده تکراری یا نامعتبر است')
+                        x={'id':secrets.token_hex(6),'name':name,'spent':0,'on':True}; d['admins'].append(x)
+                    elif not x: return self.send(404,{})
+                    if op in ('add','edit'):
+                        x['quota']=int(gb*1e9)
+                        if secret: x['salt']=secrets.token_hex(16); x['hash']=pw(secret,x['salt'])
+                    elif op=='toggle':
+                        x['on']=not x['on']
+                        for p in d['peers']:
+                            if p['owner']==x['id']: p['hold']=not x['on']
+                    elif op=='del':
+                        if any(p['owner']==x['id'] for p in d['peers']): raise PermissionError('اول کاربران این فروشنده را حذف کنید')
+                        d['admins'].remove(x)
+                    else: return self.send(404,{})
+                    save(d); return self.send(200,{})
                 if self.path=='/api/add':
                     name=str(b.get('name',''))
                     if not re.fullmatch(r'[A-Za-z0-9_-]{1,15}',name) or any(p['name']==name for p in d['peers']): return self.send(400,{'error':'نام باید یکتا و حداکثر ۱۵ حرف انگلیسی یا عدد باشد'})
@@ -117,18 +162,23 @@ class H(BaseHTTPRequestHandler):
                     if not ip: return self.send(400,{'error':'ظرفیت پر شده است'})
                     k=run('wg','genkey')
                     d['peers'].append({'id':secrets.token_hex(6),'name':name,'ip':ip,'key':k,'pub':run('wg','pubkey',i=k),'psk':run('wg','genpsk'),'on':True,'limit':0,'start':0,'exp':0,'down':0,'up':0,'last':[0,0]})
-                    amounts(b,d['peers'][-1])
+                    new=d['peers'][-1]; amounts(b,new); new['owner']=self.who
+                    if me and not new['limit']: raise PermissionError('حجم باید بیشتر از صفر باشد')
+                    charge(me,new['limit'])
                 else:
-                    p=next((p for p in d['peers'] if p['id']==b.get('id')),None)
+                    p=next((p for p in d['peers'] if p['id']==b.get('id') and (not me or p['owner']==me['id'])),None)
                     if not p: return self.send(404,{})
                     if self.path=='/api/toggle': p['on']=not p['on']
                     elif self.path=='/api/edit':
-                        amounts(b,p)
+                        old=rem(p); amounts(b,p)
                         if b.get('reset'): p['down']=p['up']=0
-                    elif self.path=='/api/delete': d['peers'].remove(p)
+                        if me and not p['limit']: raise PermissionError('حجم باید بیشتر از صفر باشد')
+                        charge(me,rem(p)-old)
+                    elif self.path=='/api/delete': charge(me,-rem(p)); d['peers'].remove(p)
                     else: return self.send(404,{})
                 save(d)
             self.send(200,{})
+        except PermissionError as e: self.send(400,{'error':str(e)})
         except ValueError: self.send(400,{'error':'عدد حجم یا روز نامعتبر است'})
         except Exception as e:
             print('error:',e,flush=True); self.send(500,{'error':'خطا در سرور. لاگ wgp-panel را ببینید'})
