@@ -1,11 +1,41 @@
-# پنل وایرگارد با تانل BackPack
+# X-WireGuard
 
-نصب روی Ubuntu 22.04 به بالا یا Debian 12. اول سرور ایران، بعد سرور خارج.
+پنل ساده‌ی وایرگارد با تانل BackPack بین سرور ایران و خارج.
+
+`کاربر ← سرور ایران ← تانل BackPack ← سرور خارج (وایرگارد و پنل)`
+
+## پیش‌نیاز
+
+- دو سرور (ایران و خارج) با Ubuntu 22.04 به بالا یا Debian 12 و دسترسی root
+- یک دامنه با رکورد `A` روی **IP سرور ایران** (در Cloudflare حالت DNS only)
+- پورت‌های 80 و 443 آزاد روی هر دو سرور
+
+## نصب
+
+این دستور را **اول روی سرور ایران** و **بعد روی سرور خارج** اجرا کنید:
 
 ```bash
-apt update && apt install -y git && git clone https://github.com/USERNAME/wg-backpack-panel wgp && sudo bash wgp/install.sh
+apt update && apt install -y git && git clone https://github.com/AlisanX17/X-WireGuard wgp && sudo bash wgp/install.sh
 ```
 
-قبل از نصب، رکورد A دامنه را روی IP سرور ایران بگذارید.
+- پروتکل، ترنسپورت و پورت‌ها در هر دو سرور باید یکسان باشند.
+- سرور ایران در پایان یک توکن می‌دهد. آن را در سرور خارج وارد کنید.
+- سرور خارج در پایان آدرس پنل و رمز عبور را نمایش می‌دهد.
 
-تانل: [BackPack](https://github.com/AminMGMT/BackPack)
+## به‌روزرسانی
+
+```bash
+git -C wgp pull && sudo bash wgp/install.sh
+```
+
+نصب‌کننده دوباره سؤال‌ها را می‌پرسد. روی ایران **توکن جدید** ساخته می‌شود و باید آن را در سرور خارج وارد کنید. روی خارج رمز پنل عوض می‌شود، ولی کاربرها باقی می‌مانند.
+
+## عیب‌یابی
+
+```bash
+journalctl -u wgp-tunnel -u wgp-panel -u caddy -n 50
+```
+
+## قدردانی
+
+تانل: [BackPack](https://github.com/AminMGMT/BackPack) ساخته‌ی AminMGMT
