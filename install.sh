@@ -64,7 +64,7 @@ PASS=$(openssl rand -base64 15 | tr '+/' 'xy'); SALT=$(openssl rand -hex 16)
 HASH=$(python3 -c 'import hashlib,sys;print(hashlib.pbkdf2_hmac("sha256",sys.argv[1].encode(),bytes.fromhex(sys.argv[2]),200000).hex())' "$PASS" "$SALT")
 printf '{"wg_port":%d,"wan":"%s","endpoint":"%s:%d","salt":"%s","hash":"%s"}\n' "$WPORT" "$WAN" "$DOMAIN" "$WPORT" "$SALT" "$HASH" >/etc/wgpanel/config.json
 chmod 600 /etc/wgpanel/config.json
-install -d /opt/wgpanel; install -m644 panel.py index.html /opt/wgpanel/
+install -d /opt/wgpanel; install -m644 panel.py index.html /opt/wgpanel/; [[ -f font.woff2 ]] && install -m644 font.woff2 /opt/wgpanel/
 mkdir -p /etc/wireguard
 echo "net.ipv4.ip_forward=1" >/etc/sysctl.d/99-wgp.conf; sysctl -q -p /etc/sysctl.d/99-wgp.conf
 systemctl stop wg-quick@wg0 2>/dev/null || true

@@ -6,12 +6,45 @@ DB=D+'/db.json'; L=threading.Lock(); SLOW=threading.Lock(); S={}
 C=json.load(open(D+'/config.json'))
 def run(*a,i=None): return subprocess.run(a,input=i,capture_output=True,text=True,check=True).stdout.strip()
 def load():
-    if os.path.exists(DB): return json.load(open(DB))
-    k=run('wg','genkey'); return {'key':k,'pub':run('wg','pubkey',i=k),'peers':[]}
+    if os.path.exists(DB): d=json.load(open(DB))
+    else:
+        k=run('wg','genkey'); d={'key':k,'pub':run('wg','pubkey',i=k),'peers':[]}
+    for p in d['peers']:
+        for f,v in (('limit',0),('start',0),('exp',0),('down',0),('up',0),('last',[0,0])): p.setdefault(f,v)
+    return d
+def state(p):
+    if not p['on']: return 'off'
+    if p['exp'] and time.time()>=p['exp']: return 'expired'
+    if p['limit'] and p['down']+p['up']>=p['limit']: return 'full'
+    return 'active'
+def amounts(b,p):
+    gb=float(b.get('gb') or 0); days=b.get('days')
+    if not 0<=gb<=100000: raise ValueError
+    p['limit']=int(gb*1e9)
+    if days not in (None,''):
+        days=int(days)
+        if not 0<=days<=3650: raise ValueError
+        p['start']=int(time.time()); p['exp']=p['start']+days*86400 if days else 0
+def account(d,s):
+    for p in d['peers']:
+        c=s.get(p['pub'])
+        if not c: p['last']=[0,0]; continue
+        for i,(k,f) in enumerate((('rx','up'),('tx','down'))):
+            p[f]+=c[k]-p['last'][i] if c[k]>=p['last'][i] else c[k]
+        p['last']=[c['rx'],c['tx']]
+def watch():
+    while True:
+        time.sleep(10)
+        try:
+            with L:
+                d=load(); s=stats(); account(d,s)
+                if any((state(p)=='active')!=(p['pub'] in s) for p in d['peers']) and os.path.exists('/sys/class/net/wg0'): save(d)
+                else: write(DB,json.dumps(d))
+        except Exception as e: print('watch:',e,flush=True)
 def write(p,t):
     with open(p+'.tmp','w') as f: f.write(t)
     os.chmod(p+'.tmp',0o600); os.replace(p+'.tmp',p)
-def peers_conf(d): return ''.join(f"\n[Peer]\nPublicKey = {p['pub']}\nPresharedKey = {p['psk']}\nAllowedIPs = {p['ip']}/32\n" for p in d['peers'] if p['on'])
+def peers_conf(d): return ''.join(f"\n[Peer]\nPublicKey = {p['pub']}\nPresharedKey = {p['psk']}\nAllowedIPs = {p['ip']}/32\n" for p in d['peers'] if state(p)=='active')
 def save(d):
     head=f"[Interface]\nPrivateKey = {d['key']}\nListenPort = {C['wg_port']}\n"
     nat=f"-s 10.66.0.0/24 -o {C['wan']} -j MASQUERADE"
@@ -40,10 +73,14 @@ class H(BaseHTTPRequestHandler):
         return bool(m) and S.get(m[1],0)>time.time()
     def do_GET(self):
         if self.path=='/': return self.send(200,open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'index.html'),'rb').read(),'text/html; charset=utf-8')
+        if self.path=='/font.woff2':
+            f=os.path.join(os.path.dirname(os.path.abspath(__file__)),'font.woff2')
+            return self.send(200,open(f,'rb').read(),'font/woff2') if os.path.exists(f) else self.send(404,{})
         if not self.authed(): return self.send(401,{})
         d=load()
         if self.path=='/api/peers':
-            s=stats(); return self.send(200,[{'id':p['id'],'name':p['name'],'ip':p['ip'],'on':p['on'],**s.get(p['pub'],{'seen':0,'rx':0,'tx':0})} for p in d['peers']])
+            s=stats()
+            return self.send(200,[{**{k:p[k] for k in ('id','name','ip','on','limit','start','exp','down','up')},'state':state(p),'seen':s.get(p['pub'],{}).get('seen',0)} for p in d['peers']])
         m=re.fullmatch(r'/api/(conf|qr)/(\w+)',self.path)
         p=m and next((p for p in d['peers'] if p['id']==m[2]),None)
         if not p: return self.send(404,{})
@@ -63,8 +100,10 @@ class H(BaseHTTPRequestHandler):
                 t=secrets.token_urlsafe(32); S[t]=time.time()+86400
                 return self.send(200,{},extra=[('Set-Cookie',f's={t}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=86400')])
             if not self.authed(): return self.send(401,{})
+            if self.path=='/api/logout':
+                S.clear(); return self.send(200,{})
             with L:
-                d=load()
+                d=load(); account(d,stats())
                 if self.path=='/api/add':
                     name=str(b.get('name',''))
                     if not re.fullmatch(r'[A-Za-z0-9_-]{1,15}',name) or any(p['name']==name for p in d['peers']): return self.send(400,{'error':'نام باید یکتا و حداکثر ۱۵ حرف انگلیسی یا عدد باشد'})
@@ -72,17 +111,23 @@ class H(BaseHTTPRequestHandler):
                     ip=next((f'10.66.0.{i}' for i in range(2,255) if f'10.66.0.{i}' not in used),None)
                     if not ip: return self.send(400,{'error':'ظرفیت پر شده است'})
                     k=run('wg','genkey')
-                    d['peers'].append({'id':secrets.token_hex(6),'name':name,'ip':ip,'key':k,'pub':run('wg','pubkey',i=k),'psk':run('wg','genpsk'),'on':True})
+                    d['peers'].append({'id':secrets.token_hex(6),'name':name,'ip':ip,'key':k,'pub':run('wg','pubkey',i=k),'psk':run('wg','genpsk'),'on':True,'limit':0,'start':0,'exp':0,'down':0,'up':0,'last':[0,0]})
+                    amounts(b,d['peers'][-1])
                 else:
                     p=next((p for p in d['peers'] if p['id']==b.get('id')),None)
                     if not p: return self.send(404,{})
                     if self.path=='/api/toggle': p['on']=not p['on']
+                    elif self.path=='/api/edit':
+                        amounts(b,p)
+                        if b.get('reset'): p['down']=p['up']=0
                     elif self.path=='/api/delete': d['peers'].remove(p)
                     else: return self.send(404,{})
                 save(d)
             self.send(200,{})
+        except ValueError: self.send(400,{'error':'عدد حجم یا روز نامعتبر است'})
         except Exception as e:
             print('error:',e,flush=True); self.send(500,{'error':'خطا در سرور. لاگ wgp-panel را ببینید'})
 if __name__=='__main__':
     os.umask(0o077); save(load())
-    if not os.environ.get('WGP_INIT'): ThreadingHTTPServer(('127.0.0.1',int(os.environ.get('WGP_PORT',8088))),H).serve_forever()
+    if not os.environ.get('WGP_INIT'):
+        threading.Thread(target=watch,daemon=True).start(); ThreadingHTTPServer(('127.0.0.1',int(os.environ.get('WGP_PORT',8088))),H).serve_forever()
