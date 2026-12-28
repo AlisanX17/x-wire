@@ -9,31 +9,17 @@ ask(){ local v; while true; do read -rp "  $2${4:+ [$4]}: " v || die "No input";
 port(){ while true; do ask "$1" "$2" '^[1-9][0-9]{0,4}$' "$3"; ((${!1}<65536)) && [[ ! ${!1} =~ ^(80|443|8088)$ ]] && break; echo "  Use 1-65535, except 80, 443 and 8088."; done; }
 free(){ [[ -z $(ss -Hln$1 "sport = :$2") ]] || die "Port $2 ($1) is already in use"; }
 
-echo -e "\n\e[1;34m  X-Wire \e[33m0.0.3 beta\e[0m"
+echo -e "\n\e[1;34m  X-Wire \e[33m0.0.4 beta\e[0m"
 migrate
 step "Which server is this?"
-echo "  1) Iran (install this first)   2) Kharej (panel)   3) Node (extra location)"
-ask ROLE "Server" '^[123]$'
-if [[ $ROLE == 3 ]]; then
-  ask KEY "Install key from the panel (Nodes page)" '^XWN1:[A-Za-z0-9+/=]+$'
-  read -r SLOT PRIV MAIN PSK <<<"$(base64 -d <<<"${KEY#XWN1:}")"
-  [[ $SLOT =~ ^[0-9]{1,3}$ && -n $PSK ]] || die "Invalid key"
-  step "Installing node"
-  tune; apt-get update -qq; apt-get install -y -qq wireguard-tools iptables iproute2 >/dev/null
-  WAN=$(ip -4 route show default | awk '{print $5; exit}'); [[ -n $WAN ]] || die "No default network interface"
-  F="FORWARD -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu"
-  N="POSTROUTING -s 10.66.0.0/24 -o $WAN -j MASQUERADE"
-  UP="sysctl -qw net.ipv4.ip_forward=1; iptables -t mangle -A $F; iptables -t nat -A $N; iptables -I FORWARD -i %i -j ACCEPT; iptables -I FORWARD -o %i -j ACCEPT"
-  DOWN=${UP// -A / -D }; DOWN=${DOWN// -I / -D }
-  systemctl stop wg-quick@xwnode 2>/dev/null || true
-  mkdir -p /etc/wireguard; umask 077
-  printf '[Interface]\nPrivateKey = %s\nAddress = 10.67.%s.2/30\nListenPort = 51821\nMTU = 1380\nPostUp = %s\nPostDown = %s\n\n[Peer]\nPublicKey = %s\nPresharedKey = %s\nAllowedIPs = 10.66.0.0/24, 10.67.%s.1/32\n' "$PRIV" "$SLOT" "$UP" "$DOWN" "$MAIN" "$PSK" "$SLOT" >/etc/wireguard/xwnode.conf
-  systemctl enable -q wg-quick@xwnode; systemctl restart wg-quick@xwnode
-  if command -v ufw >/dev/null && ufw status | grep -q "Status: active"; then ufw allow 51821/udp >/dev/null; fi
-  ok "Node is ready. Open the panel: it shows Connected within a minute (UDP 51821 must be open)."
-  exit 0
-fi
-if [[ $ROLE == 1 ]]; then
+echo "  1) Iran (install this first)   2) Kharej (panel)   3) Node (extra location)   4) Add a node tunnel (on Iran)"
+ask ROLE "Server" '^[1-4]$'
+if [[ $ROLE -ge 3 ]]; then
+  ask KEY "Install key from the panel (Nodes page)" '^XWN2:[A-Za-z0-9+/=]+$'
+  read -r SLOT DOMAIN T TT AT <<<"$(base64 -d <<<"${KEY#XWN2:}")"
+  [[ $SLOT =~ ^[0-9]{1,3}$ && -n $AT ]] || die "Invalid key"
+  TPORT=$((3100+SLOT)); WPORT=$((51900+SLOT))
+elif [[ $ROLE == 1 ]]; then
   step "Tunnel"
   L=(tcp tcpmux stealth pck kcp quic ws wsmux wss wssmux xdi)
   echo "  TCP: 1) tcp 2) tcpmux 3) stealth 4) pck   UDP: 5) kcp 6) quic"
@@ -61,6 +47,30 @@ if ! command -v backpack >/dev/null; then
   X=$(mktemp -d); tar xzf $F -C "$X"; install -m755 "$X/backpack" /usr/local/bin/backpack; rm -rf "$X"
 fi
 mkdir -p /etc/x-wire; chmod 700 /etc/x-wire
+unit(){ printf '[Unit]\nAfter=network-online.target %s\nWants=network-online.target\n[Service]\nExecStart=%s\nRestart=always\nRestartSec=3\nLimitNOFILE=1048576\n[Install]\nWantedBy=multi-user.target\n' "${3:-}" "$2" >/etc/systemd/system/$1.service; systemctl daemon-reload; systemctl enable -q $1; systemctl restart $1; }
+allow(){ if command -v ufw >/dev/null && ufw status | grep -q "Status: active"; then for r in "$@"; do ufw allow "$r" >/dev/null; done; fi; }
+if [[ $ROLE == 4 ]]; then
+  CONF=/etc/x-wire/node$SLOT.toml; TLS=""
+  [[ $T == wss* ]] && TLS=$'tls_cert = "/etc/x-wire/cert.pem"\ntls_key = "/etc/x-wire/key.pem"'
+  printf '[server]\nbind_addr = "0.0.0.0:%s"\ntransport = "%s"\ntoken = "%s"\naccept_udp = true\nports = ["%s"]\n%s\n' $TPORT $T $TT $WPORT "$TLS" >$CONF; chmod 600 $CONF
+  unit x-wire-node$SLOT "/usr/local/bin/backpack -c $CONF"; allow $TPORT $WPORT/udp
+  ok "Node tunnel ready (TCP/UDP $TPORT, UDP $WPORT). Now run option 3 on the node with the same key."; exit 0
+fi
+if [[ $ROLE == 3 ]]; then
+  apt-get install -y -qq wireguard-tools iptables python3 >/dev/null
+  WAN=$(ip -4 route show default | awk '{print $5; exit}'); umask 077; mkdir -p /etc/wireguard /opt/x-wire
+  printf '[client]\nremote_addr = "%s:%s"\ntransport = "%s"\ntoken = "%s"\n' $DOMAIN $TPORT $T $TT >/etc/x-wire/tunnel.toml
+  R="iptables -t nat -A POSTROUTING -s 10.66.0.0/24 -o $WAN -j MASQUERADE; iptables -I FORWARD -i %i -j ACCEPT; iptables -I FORWARD -o %i -j ACCEPT"
+  D=${R// -A / -D }; D=${D// -I / -D }
+  systemctl stop wg-quick@xwnode 2>/dev/null || true
+  printf '[Interface]\nPrivateKey = %s\nAddress = 10.66.0.1/24\nMTU = 1280\nPostUp = sysctl -qw net.ipv4.ip_forward=1; %s\nPostDown = %s\n' "$(wg genkey)" "$R" "$D" >/etc/wireguard/xwnode.conf
+  printf '{"domain":"%s","token":"%s","port":%d}' $DOMAIN $AT $WPORT >/etc/x-wire/node.json
+  install -m644 app/node.py /opt/x-wire/
+  systemctl enable -q wg-quick@xwnode; systemctl restart wg-quick@xwnode
+  unit x-wire-tunnel "/usr/local/bin/backpack -c /etc/x-wire/tunnel.toml"
+  unit x-wire-node "/usr/bin/python3 /opt/x-wire/node.py" wg-quick@xwnode.service
+  ok "Node is ready. The panel shows Connected within a minute."; exit 0
+fi
 systemctl stop x-wire-tunnel 2>/dev/null || true
 CONF=/etc/x-wire/tunnel.toml
 

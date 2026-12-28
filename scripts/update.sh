@@ -13,6 +13,8 @@ systemctl stop x-wire-panel
 trap 'systemctl start wg-quick@wg0 x-wire-panel' EXIT
 systemctl stop wg-quick@wg0
 deploy
+while ip rule del pref 1066 2>/dev/null; do :; done
+for i in /sys/class/net/xwn[0-9]*; do [[ -e $i ]] && ip link del "${i##*/}"; done || true
 XW_INIT=1 python3 /opt/x-wire/server.py
 systemctl start wg-quick@wg0 x-wire-panel; trap - EXIT; sleep 2
 systemctl is-active --quiet x-wire-panel && ok "X-Wire updated to $(cat VERSION)" || die "Check: journalctl -u x-wire-panel"

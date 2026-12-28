@@ -16,6 +16,7 @@ def load():
         if p.pop('hold',False): p['on']=False
         p.pop('owner',None); p.setdefault('node','')
     d.pop('admins',None); d.setdefault('nodes',[]); d.setdefault('api',[])
+    for n in d['nodes']: n.setdefault('ttok',secrets.token_hex(32)); n.setdefault('atok',secrets.token_hex(32))
     return d
 def pw(password,salt): return hashlib.pbkdf2_hmac('sha256',password.encode(),bytes.fromhex(salt),200000).hex()
 def state(p):
@@ -35,7 +36,9 @@ def amounts(b,p):
 def account(d,s):
     for p in d['peers']:
         c=s.get(p['pub'])
-        if not c: p['last']=[0,0]; continue
+        if not c:
+            if not p['node'] or state(p)!='active': p['last']=[0,0]
+            continue
         p['seen']=max(p.get('seen',0),c['seen'])
         day=d.setdefault('daily',{}); today=time.strftime('%Y-%m-%d'); before=p['down']+p['up']
         for i,(k,f) in enumerate((('rx','up'),('tx','down'))):
@@ -49,15 +52,14 @@ def watch():
         try:
             with L:
                 d=load(); s=stats(); account(d,s)
-                if any((state(p)=='active')!=(p['pub'] in s) for p in d['peers']) and os.path.exists('/sys/class/net/wg0'): save(d)
+                if any((state(p)=='active')!=(p['pub'] in s) for p in d['peers'] if not p['node']) and os.path.exists('/sys/class/net/wg0'): save(d)
                 else:
                     write(DB,json.dumps(d))
-                    if os.path.exists('/sys/class/net/wg0'): nodes_sync(d)
         except Exception as e: print('watch:',e,flush=True)
 def write(p,t):
     with open(p+'.tmp','w') as f: f.write(t)
     os.chmod(p+'.tmp',0o600); os.replace(p+'.tmp',p)
-def peers_conf(d): return ''.join(f"\n[Peer]\nPublicKey = {p['pub']}\nPresharedKey = {p['psk']}\nAllowedIPs = {p['ip']}/32\n" for p in d['peers'] if state(p)=='active')
+def peers_conf(d): return ''.join(f"\n[Peer]\nPublicKey = {p['pub']}\nPresharedKey = {p['psk']}\nAllowedIPs = {p['ip']}/32\n" for p in d['peers'] if state(p)=='active' and not p['node'])
 def save(d):
     head=f"[Interface]\nPrivateKey = {d['key']}\nListenPort = {C['wg_port']}\n"
     nat=f"-s 10.66.0.0/24 -o {C['wan']} -j MASQUERADE"
@@ -68,45 +70,33 @@ def save(d):
     if os.path.exists('/sys/class/net/wg0'):
         with tempfile.NamedTemporaryFile('w') as f:
             f.write(head+peers_conf(d)); f.flush(); run('wg','syncconf','wg0',f.name)
-        nodes_sync(d)
+NS={}
 def stats():
     try: rows=[l.split('\t') for l in run('wg','show','wg0','dump').splitlines()[1:]]
-    except Exception: return {}
-    return {r[0]:{'seen':int(r[4]),'rx':int(r[5]),'tx':int(r[6])} for r in rows}
-VERSION='0.0.3 beta'
-def sh(*a): return subprocess.run(a,capture_output=True,text=True).stdout
-def sync_conf(cmd,iface,text):
-    with tempfile.NamedTemporaryFile('w') as f:
-        f.write(text); f.flush(); sh('wg',cmd,iface,f.name)
-# Each node is a server-to-server link (xwnN). Users of a node are policy-routed into it, so they never connect to it directly.
-def nodes_sync(d):
-    live={f"xwn{n['slot']}":n for n in d['nodes']}
-    for i in os.listdir('/sys/class/net'):
-        if i.startswith('xwn') and i not in live: sh('ip','link','del',i); sh('ip','route','flush','table',str(1000+int(i[3:])))
-    for i,n in live.items():
-        t=str(1000+n['slot'])
-        sh('ip','route','replace','blackhole','default','table',t,'metric','4000')  # never leak through the main server
-        if not os.path.exists('/sys/class/net/'+i):
-            sh('ip','link','add',i,'type','wireguard'); sh('ip','address','add',f"10.67.{n['slot']}.1/30",'dev',i)
-        sync_conf('syncconf',i,f"[Interface]\nPrivateKey = {n['mkey']}\n[Peer]\nPublicKey = {n['pub']}\nPresharedKey = {n['psk']}\nEndpoint = {n['ip']}:51821\nAllowedIPs = 0.0.0.0/0\nPersistentKeepalive = 25\n")
-        sh('ip','link','set',i,'mtu','1380','up'); sh('sysctl','-qw',f'net.ipv4.conf.{i}.rp_filter=2')
-        sh('ip','route','replace','default','dev',i,'table',t,'metric','10')
-    slot={n['id']:n['slot'] for n in d['nodes']}
-    want={(p['ip'],str(1000+slot[p['node']])) for p in d['peers'] if p['node'] in slot}
-    have=set(re.findall(r'^1066:\s+from (\S+) lookup (\d+)',sh('ip','-4','rule','show'),re.M))
-    for ip,t in want-have: sh('ip','rule','add','pref','1066','from',ip,'table',t)
-    for ip,t in have-want: sh('ip','rule','del','pref','1066','from',ip,'table',t)
-def node_up(n):
-    r=sh('wg','show',f"xwn{n['slot']}",'latest-handshakes').split()
-    return len(r)==2 and time.time()-int(r[1])<180
-def node_key(n): return 'XWN1:'+base64.b64encode(f"{n['slot']} {n['key']} {n['mpub']} {n['psk']}".encode()).decode()
+    except Exception: rows=[]
+    out={r[0]:{'seen':int(r[4]),'rx':int(r[5]),'tx':int(r[6])} for r in rows}
+    d=json.load(open(DB)) if os.path.exists(DB) else {'peers':[]}
+    for p in d['peers']:
+        t,rep=NS.get(p.get('node'),(0,{}))
+        if time.time()-t<60 and p['pub'] in rep: out[p['pub']]=dict(zip(('seen','rx','tx'),rep[p['pub']]))
+    return out
+VERSION='0.0.4 beta'
+def domain(): return C['endpoint'].rsplit(':',1)[0]
+def node_up(n): return time.time()-NS.get(n['id'],(0,))[0]<60
+def node_key(n):
+    try: m=re.search(r'transport = "(\w+)"',open(D+'/tunnel.toml').read())
+    except OSError: m=None
+    return 'XWN2:'+base64.b64encode(f"{n['slot']} {domain()} {m[1] if m else 'tcp'} {n['ttok']} {n['atok']}".encode()).decode()
+def edge(d,p):
+    n=next((n for n in d['nodes'] if n['id']==p['node']),None)
+    return (n['pub'],f"{domain()}:{51900+n['slot']}") if n else (d['pub'],C['endpoint'])
 def client(d,p):
     n=p['ip'].rsplit('.',1)[1]
-    return f"[Interface]\nPrivateKey = {p['key']}\nAddress = {p['ip']}/32, fd66:66::{n}/128\nDNS = 1.1.1.1, 1.0.0.1\nMTU = 1280\n\n[Peer]\nPublicKey = {d['pub']}\nPresharedKey = {p['psk']}\nEndpoint = {C['endpoint']}\nAllowedIPs = 0.0.0.0/0, ::/0\nPersistentKeepalive = 15\n"
+    return f"[Interface]\nPrivateKey = {p['key']}\nAddress = {p['ip']}/32, fd66:66::{n}/128\nDNS = 1.1.1.1, 1.0.0.1\nMTU = 1280\n\n[Peer]\nPublicKey = {edge(d,p)[0]}\nPresharedKey = {p['psk']}\nEndpoint = {edge(d,p)[1]}\nAllowedIPs = 0.0.0.0/0, ::/0\nPersistentKeepalive = 15\n"
 def uri(d,p):
     n=p['ip'].rsplit('.',1)[1]
-    q=urlencode({'publickey':d['pub'],'presharedkey':p['psk'],'address':f"{p['ip']}/32,fd66:66::{n}/128",'mtu':1280,'keepalive':15},quote_via=quote)
-    return f"wireguard://{quote(p['key'],safe='')}@{C['endpoint']}?{q}#{quote('X-Wire '+p['name'])}"
+    q=urlencode({'publickey':edge(d,p)[0],'presharedkey':p['psk'],'address':f"{p['ip']}/32,fd66:66::{n}/128",'mtu':1280,'keepalive':15},quote_via=quote)
+    return f"wireguard://{quote(p['key'],safe='')}@{edge(d,p)[1]}?{q}#{quote('X-Wire '+p['name'])}"
 def keys(p):
     k=run('wg','genkey'); p.update(key=k,pub=run('wg','pubkey',i=k),psk=run('wg','genpsk'),last=[0,0],hwids={})
 def devices(v):
@@ -131,7 +121,7 @@ def operate(d,op,b):
     p=find(d['peers'],b.get('id'))
     if op=='edit':
         if 'devices' in b: p['devices']=devices(b['devices'])
-        if 'node' in b: p['node']=b['node'] or ''
+        if 'node' in b and (b['node'] or '')!=p['node']: p['node']=b['node'] or ''; p['last']=[0,0]
         amounts(b,p)
         if b.get('reset'): p['down']=p['up']=0
     elif op=='toggle': p['on']=not p['on']
@@ -142,12 +132,10 @@ def operate(d,op,b):
 def admin(d,op,b):
     if op=='node_add':
         name=str(b.get('name','')).strip()[:24]
-        try: ip=str(ipaddress.IPv4Address(str(b.get('ip','')).strip()))
-        except ValueError: raise Bad('ip')
-        if not name or any(n['ip']==ip for n in d['nodes']): raise Bad('ip')
+        if not name: raise Bad('name')
         slot=next(i for i in range(1,200) if i not in {n['slot'] for n in d['nodes']})
         k,m=run('wg','genkey'),run('wg','genkey')
-        n={'id':secrets.token_hex(6),'name':name,'ip':ip,'slot':slot,'key':k,'pub':run('wg','pubkey',i=k),'mkey':m,'mpub':run('wg','pubkey',i=m),'psk':run('wg','genpsk')}
+        n={'id':secrets.token_hex(6),'name':name,'slot':slot,'ttok':secrets.token_hex(32),'atok':secrets.token_hex(32),'key':k,'pub':run('wg','pubkey',i=k),'mkey':m,'mpub':run('wg','pubkey',i=m),'psk':run('wg','genpsk')}
         d['nodes'].append(n); return {'id':n['id'],'key':node_key(n)}
     if op=='node_del':
         if any(p['node']==b.get('id') for p in d['peers']): raise Bad('node_used')
@@ -157,6 +145,19 @@ def admin(d,op,b):
         d['api'].append({'id':secrets.token_hex(6),'name':str(b.get('name','')).strip()[:24] or 'API','hash':hashlib.sha256(t.encode()).hexdigest(),'created':int(time.time())}); return {'token':t}
     if op=='key_del': d['api'].remove(find(d['api'],b.get('id'))); return {}
     raise KeyError
+def check(d):
+    def walk(v):
+        if isinstance(v,str): assert v.isprintable()
+        elif isinstance(v,dict): [walk(x) for kv in v.items() for x in kv]
+        elif isinstance(v,list): [walk(x) for x in v]
+    try:
+        walk(d); assert d['key'] and d['pub']
+        for x in d['peers']+d.get('nodes',[])+d.get('api',[]): assert re.fullmatch(r'[\w-]+',x['id'])
+        for p in d['peers']:
+            assert re.fullmatch(r'[\w-]{1,15}',p['name']) and all(k in p for k in ('key','pub','psk','on'))
+            ipaddress.IPv4Address(p['ip'])
+        for n in d.get('nodes',[]): assert type(n['slot']) is int and 0<n['slot']<200
+    except Exception: raise Bad('backup')
 def view(d,p,s):
     return {**{k:p[k] for k in ('id','name','ip','on','limit','exp','down','up','devices','node','sub')},'hw':[x['name'] for x in p['hwids'].values()],'state':state(p),'seen':max(p.get('seen',0),s.get(p['pub'],{}).get('seen',0))}
 WEB=os.path.join(os.path.dirname(os.path.abspath(__file__)),'web')
@@ -171,9 +172,9 @@ class H(BaseHTTPRequestHandler):
         self.end_headers(); self.wfile.write(body)
     def file(self,name):
         with open(os.path.join(WEB,name),'rb') as f: self.send(200,f.read(),TYPES[name.rsplit('.',1)[1]])
-    def body(self):
+    def body(self,cap=4096):
         n=int(self.headers.get('Content-Length',0))
-        if not 0<=n<=4096: raise ValueError
+        if not 0<=n<=cap: raise ValueError
         b=json.loads(self.rfile.read(n) or b'{}')
         if not isinstance(b,dict): raise ValueError
         return b
@@ -239,8 +240,10 @@ class H(BaseHTTPRequestHandler):
         if path=='/api/state':
             s=stats()
             return self.send(200,{'now':int(time.time()),'daily':d.get('daily',{}),'peers':[view(d,p,s) for p in d['peers']],
-              'nodes':[{'id':n['id'],'name':n['name'],'ip':n['ip'],'up':node_up(n),'key':node_key(n)} for n in d['nodes']],
+              'nodes':[{'id':n['id'],'name':n['name'],'up':node_up(n),'key':node_key(n)} for n in d['nodes']],
               'api':[{k:x[k] for k in ('id','name','created')} for x in d['api']]})
+        if path=='/api/backup':
+            return self.send(200,d,extra=[('Content-Disposition',f'attachment; filename="x-wire-backup-{time.strftime("%Y%m%d")}.json"')])
         m=re.fullmatch(r'/api/(conf|qr)/(\w+)',path)
         if not m: return self.send(404,{})
         p=find(d['peers'],m[2])
@@ -248,7 +251,21 @@ class H(BaseHTTPRequestHandler):
         self.send(200,run('qrencode','-t','SVG','-o','-',i=client(d,p)),'image/svg+xml')
     def post(self):
         if self.headers.get('X-Panel')!='1': return self.send(403,{})
-        b=self.body(); op=self.path[5:]
+        if self.path=='/node/sync':
+            h=self.headers.get('Authorization','')[7:].encode()
+            with L:
+                d=load(); n=next((n for n in d['nodes'] if hmac.compare_digest(n.get('atok','-').encode(),h)),None)
+                if not n: return self.send(401,{})
+                NS[n['id']]=(time.time(),self.body(1<<20))
+                return self.send(200,{'key':n['key'],'peers':[[p['pub'],p['psk'],p['ip']] for p in d['peers'] if p['node']==n['id'] and state(p)=='active']})
+        op=self.path[5:]
+        if op=='restore':
+            if not self.authed(): return self.send(401,{})
+            n=self.body(8<<20); check(n)
+            with L:
+                write(D+'/db.before-restore.json',json.dumps(load())); write(DB,json.dumps(n)); save(load())
+            return self.send(200,{})
+        b=self.body()
         if op=='login':
             if not hmac.compare_digest(pw(str(b.get('password',''))[:200],C['salt']),C['hash']):
                 with SLOW: time.sleep(1)

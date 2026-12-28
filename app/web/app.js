@@ -12,10 +12,19 @@ qr:['QR','QR'],conf:['دانلود conf','Download conf'],edit:['ویرایش و
 sure:['مطمئن هستید؟','Are you sure?'],copied:['کپی شد','Copied'],
 name:['نام (انگلیسی)','Name (Latin)'],gb:['حجم گیگابایت (۰ نامحدود)','Data in GB (0 unlimited)'],days:['مدت از امروز، روز (۰ نامحدود)','Days from today (0 unlimited)'],keep:['خالی یعنی بدون تغییر','Empty keeps it'],devs:['تعداد دستگاه (۰ نامحدود)','Device limit (0 unlimited)'],loc:['لوکیشن','Location'],main:['سرور اصلی','Main server'],zero:['صفر کردن مصرف','Reset usage'],save:['ذخیره','Save'],
 addNode:['افزودن نود','Add node'],nodeName:['نام نود','Node name'],nodeIp:['IP سرور نود','Node server IP'],up:['وصل','Connected'],down:['قطع','Not connected'],refresh:['بروزرسانی','Refresh'],copyKey:['کپی کلید نصب','Copy install key'],
-nodeHelp:['روی سرور جدید نصب‌کننده را اجرا کنید، گزینه ۳ را بزنید و کلید را وارد کنید. ترافیک از ایران و سرور اصلی می‌گذرد.','On the new server run the installer, pick 3 and paste the key. Traffic goes through Iran and the main server.'],
 makeKey:['ساخت کلید','Create key'],keyName:['نام کلید','Key name'],once:['این کلید فقط همین یک بار نمایش داده می‌شود.','This key is shown only once.'],copyK:['کپی کلید','Copy key'],
 look:['ظاهر','Appearance'],lang:['زبان','Language'],logout:['خروج','Sign out'],
 e_name:['نام تکراری یا نامعتبر است','Name is taken or invalid'],e_full:['ظرفیت پر است','No free addresses'],e_number:['عدد نامعتبر است','Invalid number'],e_ip:['نام یا IP نامعتبر یا تکراری است','Name or IP is invalid or in use'],e_node_used:['اول کاربران این نود را منتقل کنید','Move this node’s users first'],e_server:['خطای سرور','Server error']};
+Object.assign(D,{backup:['پشتیبان‌گیری','Backup'],bkHelp:['کاربران، آمار ترافیک، نودها و کلیدها در یک فایل. این فایل محرمانه است.','Users, traffic, nodes and keys in one file. Keep it private.'],
+dl:['دانلود بکاپ','Download backup'],imp:['بازیابی از فایل','Restore from file'],impSure:['اطلاعات فعلی جایگزین می‌شود. ادامه می‌دهید؟','This replaces all current data. Continue?'],done:['بازیابی شد','Restored'],e_backup:['فایل بکاپ معتبر نیست','Not a valid backup file'],
+s1:['نام نود را بنویسید و «افزودن نود» را بزنید؛ کلید نصب کپی می‌شود.','Name the node and add it. The install key is copied.'],
+s2:['روی سرور ایران نصب‌کننده را اجرا کنید، گزینه‌ی ۴ و کلید.','On the Iran server run the installer: option 4, paste the key.'],
+s3:['روی سرور نود همان دستور، گزینه‌ی ۳ و همان کلید.','On the node server: option 3, same key.'],
+s4:['بعد از «وصل»، در فرم کاربر این لوکیشن را انتخاب کنید و اشتراک را بروزرسانی کنید.','Once connected, pick this location for a user, then refresh their subscription.'],
+quick:['دسترسی سریع','Quick actions'],try:['نمونه درخواست','Example request'],copyEx:['کپی نمونه','Copy example'],
+copyCmd:['کپی دستور نصب','Copy install command']});
+const CMD='bash <(curl -fsSL https://raw.githubusercontent.com/AlisanX17/X-WireGuard/main/install.sh)';
+const example=()=>`curl -H "Authorization: Bearer KEY" ${location.origin}/v1/users`;
 const ICON={home:'M3 11l9-8 9 8v10h-6v-6H9v6H3z',users:'M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-4 3-7 7-7s7 3 7 7M17 4a4 4 0 010 7M18 14c2 1 4 3 4 7',nodes:'M3 4h18v6H3zM3 14h18v6H3zM7 7h.1M7 17h.1',api:'M8 6l-6 6 6 6M16 6l6 6-6 6',settings:'M4 6h10M18 6h2M4 12h4M12 12h8M4 18h10M18 18h2M16 4v4M10 10v4M16 16v4',sun:'M12 8a4 4 0 100 8 4 4 0 000-8zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19',moon:'M20 14A8 8 0 1110 4a7 7 0 0010 10z'};
 const icon=n=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[n]}"/></svg>`;
 const get=(k,v)=>{try{return localStorage[k]||v}catch{return v}},set=(k,v)=>{try{localStorage[k]=v}catch{}};
@@ -46,18 +55,20 @@ const empty=(x='empty')=>`<p class="muted">${t(x)}</p>`;
 const views={
 home(){const v=[...Array(30)].map((_,i)=>S.daily[new Date((S.now-(29-i)*86400)*1000).toISOString().slice(0,10)]||0),max=Math.max(...v,1),P=S.peers;
 const warn=P.filter(p=>p.state=='full'||p.state=='expired'||(p.state=='active'&&((p.exp&&p.exp-S.now<3*86400)||(p.limit&&used(p)>p.limit*.9))));
-return`<div class="card hero">${[['month',size(v.reduce((a,b)=>a+b))],['today',size(v[29])],['online',fa(P.filter(online).length)]].map(([k,x])=>`<div><span>${t(k)}</span><strong>${x}</strong></div>`).join('')}<div class="chart">${v.map(x=>`<i style="height:${x/max*100}%" title="${size(x)}"></i>`).join('')}</div></div>
+return`<div class="card quick"><h2>${t('quick')}</h2><div class="row">${['users','nodes','api','settings'].map(k=>btn('page',icon(k)+' '+t(k),'',k)).join('')}</div>${S.nodes.map(n=>`<span class="pill">${dot(n.up?'--green':'--red')}${esc(n.name)}</span>`).join('')}</div>
+<div class="card hero">${[['month',size(v.reduce((a,b)=>a+b))],['today',size(v[29])],['online',fa(P.filter(online).length)]].map(([k,x])=>`<div><span>${t(k)}</span><strong>${x}</strong></div>`).join('')}<div class="chart">${v.map(x=>`<i style="height:${x/max*100}%" title="${size(x)}"></i>`).join('')}</div></div>
 <div class="counts">${['active','off','full','expired'].map(k=>btn('filter',`<span>${t(k)}</span><b>${fa(P.filter(p=>p.state==k).length)}</b>`,'',k)).join('')}</div>
 <div class="two"><div class="card"><h2>${t('alerts')}</h2>${warn.slice(0,6).map(p=>line(p,p.state=='full'?t('full'):p.limit&&used(p)>p.limit*.9?remain(p):left(p))).join('')||empty('calm')}</div>
 <div class="card"><h2>${t('tops')}</h2>${P.filter(used).sort((a,b)=>used(b)-used(a)).slice(0,5).map(p=>line(p,size(used(p)))).join('')||empty('noUse')}</div></div>`},
 users(){return`<div class="bar"><input id="q" placeholder="${t('search')}" value="${esc(q)}"><select id="sort">${[['new','sNew'],['use','sUse'],['exp','sExp']].map(([v,k])=>`<option value="${v}" ${v==sort?'selected':''}>${t(k)}</option>`).join('')}</select></div>
 <div class="chips">${['','online','active','off','full','expired'].map(k=>`<button data-a="filter" data-id="${k}" aria-pressed="${k==filter}">${t(k||'all')} ${fa(S.peers.filter(p=>is(p,k)).length)}</button>`).join('')}</div><div id="list" class="card list">${rows()}</div>`},
-nodes(){return`<form class="card bar" data-f="node_add"><input name="name" placeholder="${t('nodeName')}" maxlength="24" required><input name="ip" placeholder="${t('nodeIp')}" dir="ltr" required><button class="main">${t('addNode')}</button></form>
-<p class="muted">${t('nodeHelp')}</p><div class="row">${btn('refresh',t('refresh'))}</div>
-<div class="two">${S.nodes.map(n=>`<div class="card"><h2>${dot(n.up?'--green':'--red')}${esc(n.name)}</h2><p>${t(n.up?'up':'down')} <bdi class="muted">${n.ip}</bdi></p><div class="row">${btn('nodekey',t('copyKey'),'main',n.id)}${btn('node_del',t('del'),'danger',n.id)}</div></div>`).join('')||empty()}</div>`},
+nodes(){return`<form class="card bar" data-f="node_add"><input name="name" placeholder="${t('nodeName')}" maxlength="24" required><button class="main">${t('addNode')}</button></form>
+<div class="card"><ol class="steps">${['s1','s2','s3','s4'].map(k=>`<li>${t(k)}</li>`).join('')}</ol><code>${CMD}</code><div class="row">${btn('copycmd',t('copyCmd'))}</div></div><div class="row">${btn('refresh',t('refresh'))}</div>
+<div class="two">${S.nodes.map(n=>`<div class="card"><h2>${dot(n.up?'--green':'--red')}${esc(n.name)}</h2><p>${t(n.up?'up':'down')} <span class="muted">${fa(S.peers.filter(p=>p.node==n.id).length)} ${t('users')}</span></p><div class="row">${btn('nodekey',t('copyKey'),'main',n.id)}${btn('node_del',t('del'),'danger',n.id)}</div></div>`).join('')||empty()}</div>`},
 api(){const u=location.origin+'/v1';return`<form class="card bar" data-f="key_add"><input name="name" placeholder="${t('keyName')}" maxlength="24"><button class="main">${t('makeKey')}</button></form>
 ${token?`<div class="card secret"><p>${t('once')}</p><code>${esc(token)}</code><div class="row">${btn('copytoken',t('copyK'),'main')}</div></div>`:''}
 <div class="card">${S.api.map(k=>`<div class="line"><span>${esc(k.name)}</span>${btn('key_del',t('del'),'danger',k.id)}</div>`).join('')||empty()}</div>
+<div class="card"><h2>${t('try')}</h2><code>${esc(example())}</code><div class="row">${btn('copyex',t('copyEx'),'main')}</div></div>
 <pre class="card" dir="ltr">Authorization: Bearer &lt;key&gt;
 
 GET    ${u}/info
@@ -67,7 +78,8 @@ POST   ${u}/users        {"name","gb","days","devices","node"}
 PATCH  ${u}/users/{id}   {"gb"} {"days"} {"devices"}
 DELETE ${u}/users/{id}</pre>`},
 settings(){const dark=document.documentElement.dataset.theme=='dark';return`<div class="card setting"><h2>${t('look')}</h2><div class="row"><button data-a="theme" data-id="light" aria-label="light" aria-pressed="${!dark}">${icon('sun')}</button><button data-a="theme" data-id="dark" aria-label="dark" aria-pressed="${dark}">${icon('moon')}</button></div>
-<h2>${t('lang')}</h2><div class="row"><button data-a="lang" data-id="fa" aria-pressed="${lang=='fa'}">فارسی</button><button data-a="lang" data-id="en" aria-pressed="${lang=='en'}">English</button></div><div class="row">${btn('logout',t('logout'),'danger')}</div></div>`}};
+<h2>${t('lang')}</h2><div class="row"><button data-a="lang" data-id="fa" aria-pressed="${lang=='fa'}">فارسی</button><button data-a="lang" data-id="en" aria-pressed="${lang=='en'}">English</button></div><div class="row">${btn('logout',t('logout'),'danger')}</div></div>
+<div class="card setting"><h2>${t('backup')}</h2><p class="muted">${t('bkHelp')}</p><div class="row"><a class="btn main" href="/api/backup" download>${t('dl')}</a>${btn('pick',t('imp'))}</div><input type="file" id="file" accept=".json" hidden></div>`}};
 const nodeName=id=>esc(S.nodes.find(n=>n.id==id)?.name||t('main'));
 function rows(){const l=S.peers.filter(p=>(p.name.toLowerCase().includes(q.toLowerCase())||p.ip.includes(q))&&is(p,filter));
 if(sort=='new')l.reverse();else l.sort(sort=='use'?(a,b)=>used(b)-used(a):(a,b)=>(a.exp||Infinity)-(b.exp||Infinity));
@@ -99,7 +111,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b
 if(a=='page'){page=id;token='';render(1)}else if(a=='filter'){filter=id;page='users';render(1)}else if(a=='open')open_(id);
 else if(a=='close')$('sheet').close();else if(a=='cancel')$('edit').close();else if(a=='qr'){qr=!qr;sheet()}else if(a=='edit')form(p);
 else if(a=='sub')copy(location.origin+'/sub/'+p.sub);else if(a=='copytoken')copy(token);else if(a=='nodekey')copy(S.nodes.find(n=>n.id==id).key);
-else if(a=='refresh')load().catch(fail);else if(a=='theme'){theme(id);render(1)}else if(a=='lang'){lang=id;set('xwLang',id);render(1)}
+else if(a=='copyex')copy(example());else if(a=='copycmd')copy(CMD);else if(a=='pick')$('file').click();else if(a=='refresh')load().catch(fail);else if(a=='theme'){theme(id);render(1)}else if(a=='lang'){lang=id;set('xwLang',id);render(1)}
 else if(a=='logout')api('logout',{}).then(logout).catch(fail);
 else if(a=='toggle')send(a,p.id);else if(confirm(t('sure')))send(a,a=='node_del'||a=='key_del'?id:p.id)});
 document.addEventListener('submit',e=>{e.preventDefault();const f=e.target;
@@ -107,5 +119,7 @@ if(f.id=='login')return api('login',{password:$('pass').value}).then(()=>{$('pas
 const op=f.dataset.f,b=Object.fromEntries(new FormData(f));b.id=f.dataset.id;b.reset=!!b.zero;
 api(op,b).then(async j=>{$('edit').close();document.activeElement.blur();if(j.token)token=j.token;f.reset();await load();render(1);if(op=='add'||op=='edit')open_(j.id);if(j.key)copy(j.key)}).catch(fail)});
 document.addEventListener('input',e=>{if(e.target.id=='q'){q=e.target.value;$('list').innerHTML=rows()}if(e.target.id=='sort'){sort=e.target.value;$('list').innerHTML=rows()}});
+document.addEventListener('change',async e=>{const f=e.target;if(f.id!='file'||!f.files[0])return;
+try{if(confirm(t('impSure'))){let d;try{d=JSON.parse(await f.files[0].text())}catch{throw Error('backup')}await api('restore',d);await load();say(t('done'))}}catch(x){fail(x)}f.value=''});
 $('new').onclick=()=>form(null);$('sheet').onclose=()=>sel=null;
 theme(get('xwTheme','light'));chrome();load().catch(()=>{});setInterval(()=>{if(S)load().catch(fail)},5000);

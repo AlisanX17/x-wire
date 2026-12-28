@@ -2,7 +2,7 @@
 
 <div dir="rtl">
 
-ایکس‌وایر پنل مدیریت وایرگارد است. اتصال کاربر از سرور ایران و تانل BackPack به سرور خارج می‌رسد و می‌تواند از یک نود دیگر خارج شود. نسخه‌ی **0.0.3 beta**
+ایکس‌وایر پنل مدیریت وایرگارد است. اتصال کاربر از سرور ایران و تانل BackPack به سرور خارج می‌رسد و می‌تواند از یک نود دیگر خارج شود. نسخه‌ی **0.0.4 beta**
 
 </div>
 
@@ -99,3 +99,6 @@ licenses/  OFL.txt
 تانل: [BackPack](https://github.com/AminMGMT/BackPack) از AminMGMT · فونت: [Estedad](https://github.com/aminabedi68/Estedad) (OFL) · [حمایت مالی](https://reymit.ir/alisanshirzad)
 
 </div>
+
+## 0.0.4 — Nodes
+User → Iran → node. Traffic no longer passes through the main server. Add the node in the panel, run option 4 on Iran and option 3 on the node with the same key. Old nodes must be reinstalled.
