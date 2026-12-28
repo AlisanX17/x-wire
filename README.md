@@ -1,19 +1,57 @@
-# X-WireGuard
+<p align="center"><img src="docs/banner.svg" alt="X-Wire"></p>
 
-پنل وایرگارد با تانل BackPack. نصب اولیه: اول سرور ایران، بعد سرور خارج.
+<div dir="rtl">
+
+پنل ساده و مینیمال وایرگارد با تانل BackPack. نسخه‌ی **0.0.1 beta**
+
+## نصب
+
+اول سرور ایران، بعد سرور خارج. دستور هر دو یکی است (با کاربر root):
+
+</div>
 
 ```bash
-rm -rf wgp && git clone https://github.com/AlisanX17/X-WireGuard wgp && bash wgp/install.sh
+bash <(curl -fsSL https://raw.githubusercontent.com/AlisanX17/X-WireGuard/main/install.sh)
 ```
 
-آپدیت پنل (فقط سرور خارج):
+<div dir="rtl">
+
+۱. روی سرور ایران گزینه‌ی ۱ را بزنید و کد اتصال `XW1:...` را کپی کنید.
+۲. رکورد A دامنه را روی IP سرور ایران بگذارید.
+۳. روی سرور خارج گزینه‌ی ۲ را بزنید، کد، IP ایران و دامنه را وارد کنید.
+
+## آپدیت
+
+روی هر دو سرور. نصب قدیمی خودکار به X-Wire منتقل می‌شود و کاربران حفظ می‌شوند.
+
+</div>
 
 ```bash
-rm -rf wgp && git clone https://github.com/AlisanX17/X-WireGuard wgp && bash wgp/update.sh
+bash <(curl -fsSL https://raw.githubusercontent.com/AlisanX17/X-WireGuard/main/install.sh) update
 ```
 
-تانل: [BackPack](https://github.com/AminMGMT/BackPack) ساخته‌ی AminMGMT
+<div dir="rtl">
 
-فونت: [Vazirmatn](https://github.com/rastikerdar/vazirmatn) با لایسنس OFL
+## امکانات
 
-حمایت مالی: https://reymit.ir/alisanshirzad
+- پیشخوان با آمار و نمودار ۳۰ روزه
+- کاربران با حجم، مدت، QR و فایل کانفیگ
+- فروشندگان با سهمیه‌ی حجم
+- حالت روز و شب
+
+## ساختار
+
+</div>
+
+```
+app/       server.py, web/
+scripts/   install.sh, update.sh, common.sh
+docs/      banner.svg
+licenses/  OFL.txt
+```
+
+<div dir="rtl">
+
+تانل: [BackPack](https://github.com/AminMGMT/BackPack) از AminMGMT · فونت: [Vazirmatn](https://github.com/rastikerdar/vazirmatn) (OFL) · [حمایت مالی](https://reymit.ir/alisanshirzad)
+
+</div>
