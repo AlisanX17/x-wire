@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>X-Wire</title><link rel="stylesheet" href="/style.css">
+<body class="subpage"><main class="card sub"><header><img src="/logo.svg" alt=""><h1 id="n"></h1><p id="s"></p></header>
+<div class="ring" id="r"><div><strong id="v"></strong><span id="vl"></span></div></div>
+<dl><dt id="a"></dt><dd id="av"></dd><dt id="b"></dt><dd id="bv"></dd><dt id="c"></dt><dd id="cv"></dd><dt id="d"></dt><dd id="dv"></dd></dl>
+<button class="main" id="cp"></button><button id="lg"></button></main>
+<script>
+const $=i=>document.getElementById(i);let fa=true,p;
+function draw(){const T=(a,b)=>fa?a:b,N=n=>n.toLocaleString(fa?'fa-IR':'en-US',{maximumFractionDigits:1}),G=n=>N(n/1e9)+T(' گیگ',' GB');
+document.documentElement.dir=fa?'rtl':'ltr';const u=p.down+p.up,r=p.limit?Math.max(0,1-u/p.limit):1;
+$('n').textContent=p.name;$('s').textContent={active:T('فعال','Active'),off:T('خاموش','Off'),full:T('اتمام حجم','Out of data'),expired:T('منقضی','Expired')}[p.state];$('s').className=p.state;
+$('r').style.setProperty('--p',r*100+'%');$('v').textContent=p.limit?G(Math.max(0,p.limit-u)):'∞';$('vl').textContent=T('حجم مانده','data left');
+$('a').textContent=T('زمان مانده','Time left');$('av').textContent=!p.exp?T('بدون انقضا','No expiry'):p.exp<=p.now?T('تمام شده','Ended'):N(Math.ceil((p.exp-p.now)/86400))+T(' روز',' days');
+$('b').textContent=T('مصرف شده','Used');$('bv').textContent=G(u)+(p.limit?' / '+G(p.limit):'');
+$('c').textContent=T('دستگاه','Devices');$('cv').textContent=N(p.count)+' / '+(p.devices?N(p.devices):'∞');
+$('d').textContent=T('لوکیشن','Location');$('dv').textContent=p.node||T('سرور اصلی','Main server');
+$('cp').textContent=T('کپی لینک اشتراک','Copy subscription link');$('lg').textContent=T('English','فارسی')}
+$('lg').onclick=()=>{fa=!fa;draw()};
+$('cp').onclick=()=>{const u=location.href.split('?')[0];navigator.clipboard.writeText(u).then(()=>$('cp').textContent=fa?'کپی شد':'Copied',()=>prompt('',u))};
+fetch(location.pathname+'?info=1').then(r=>r.json()).then(j=>{p=j;draw()});
+</script>

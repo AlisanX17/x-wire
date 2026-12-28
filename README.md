@@ -1,10 +1,14 @@
 <p align="center"><img src="docs/banner.svg" alt="ایکس‌وایر"></p>
 
-<p align="center"><img src="docs/features.svg" alt="محدودیت دستگاه، تنظیم بازی، پیشخوان تازه"></p>
-
 <div dir="rtl">
 
-پنل ساده و مینیمال وایرگارد با تانل BackPack. نسخه‌ی **0.0.2 beta**
+ایکس‌وایر پنل مدیریت وایرگارد است. اتصال کاربر از سرور ایران و تانل BackPack به سرور خارج می‌رسد و می‌تواند از یک نود دیگر خارج شود. نسخه‌ی **0.0.3 beta**
+
+</div>
+
+<p align="center"><img src="docs/features.svg" alt="کاربران، صفحه اشتراک، نودها، API، دو زبان، روز و شب"></p>
+
+<div dir="rtl">
 
 ## نصب
 
@@ -38,7 +42,31 @@ bash <(curl -fsSL https://raw.githubusercontent.com/AlisanX17/X-WireGuard/main/i
 
 </div>
 
-<p align="center"><img src="docs/flow.svg" alt="دستگاه، سرور ایران، تانل، سرور خارج، اینترنت"></p>
+<p align="center"><img src="docs/flow.svg" alt="کاربر، سرور ایران، سرور اصلی، نودها"></p>
+
+<div dir="rtl">
+
+## افزودن نود
+
+۱. در پنل، بخش «نودها»، نام و IP سرور تازه را وارد کنید و کلید نصب را کپی کنید.
+۲. روی همان سرور دستور نصب را اجرا کنید، گزینه‌ی ۳ را بزنید و کلید را بچسبانید.
+۳. پورت `51821/udp` باز باشد. وضعیت «وصل» در پنل دیده می‌شود.
+۴. هنگام ساخت یا ویرایش کاربر، لوکیشن را انتخاب کنید.
+
+کاربر هیچ‌وقت مستقیم به نود وصل نمی‌شود. اگر نود قطع شود، اینترنت کاربرانش هم قطع می‌شود و از سرور اصلی نشت نمی‌کند. مسیر یک پرش اضافه دارد، پس نود نزدیک به سرور اصلی پینگ بهتری می‌دهد.
+
+## API
+
+کلید را از بخش API بسازید. آدرس پایه `https://دامنه-پنل/v1` است.
+
+</div>
+
+```bash
+curl -H "Authorization: Bearer $KEY" https://panel.example.com/v1/info
+curl -H "Authorization: Bearer $KEY" -d '{"name":"ali","gb":30,"days":30,"devices":2}' https://panel.example.com/v1/users
+curl -H "Authorization: Bearer $KEY" -X PATCH -d '{"days":60}' https://panel.example.com/v1/users/ID
+curl -H "Authorization: Bearer $KEY" -X DELETE https://panel.example.com/v1/users/ID
+```
 
 <div dir="rtl">
 

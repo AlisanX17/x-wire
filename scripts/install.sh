@@ -9,11 +9,30 @@ ask(){ local v; while true; do read -rp "  $2${4:+ [$4]}: " v || die "No input";
 port(){ while true; do ask "$1" "$2" '^[1-9][0-9]{0,4}$' "$3"; ((${!1}<65536)) && [[ ! ${!1} =~ ^(80|443|8088)$ ]] && break; echo "  Use 1-65535, except 80, 443 and 8088."; done; }
 free(){ [[ -z $(ss -Hln$1 "sport = :$2") ]] || die "Port $2 ($1) is already in use"; }
 
-echo -e "\n\e[1;34m  X-Wire \e[33m0.0.2 beta\e[0m"
+echo -e "\n\e[1;34m  X-Wire \e[33m0.0.3 beta\e[0m"
 migrate
 step "Which server is this?"
-echo "  1) Iran (install this first)   2) Kharej"
-ask ROLE "Server" '^[12]$'
+echo "  1) Iran (install this first)   2) Kharej (panel)   3) Node (extra location)"
+ask ROLE "Server" '^[123]$'
+if [[ $ROLE == 3 ]]; then
+  ask KEY "Install key from the panel (Nodes page)" '^XWN1:[A-Za-z0-9+/=]+$'
+  read -r SLOT PRIV MAIN PSK <<<"$(base64 -d <<<"${KEY#XWN1:}")"
+  [[ $SLOT =~ ^[0-9]{1,3}$ && -n $PSK ]] || die "Invalid key"
+  step "Installing node"
+  tune; apt-get update -qq; apt-get install -y -qq wireguard-tools iptables iproute2 >/dev/null
+  WAN=$(ip -4 route show default | awk '{print $5; exit}'); [[ -n $WAN ]] || die "No default network interface"
+  F="FORWARD -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu"
+  N="POSTROUTING -s 10.66.0.0/24 -o $WAN -j MASQUERADE"
+  UP="sysctl -qw net.ipv4.ip_forward=1; iptables -t mangle -A $F; iptables -t nat -A $N; iptables -I FORWARD -i %i -j ACCEPT; iptables -I FORWARD -o %i -j ACCEPT"
+  DOWN=${UP// -A / -D }; DOWN=${DOWN// -I / -D }
+  systemctl stop wg-quick@xwnode 2>/dev/null || true
+  mkdir -p /etc/wireguard; umask 077
+  printf '[Interface]\nPrivateKey = %s\nAddress = 10.67.%s.2/30\nListenPort = 51821\nMTU = 1380\nPostUp = %s\nPostDown = %s\n\n[Peer]\nPublicKey = %s\nPresharedKey = %s\nAllowedIPs = 10.66.0.0/24, 10.67.%s.1/32\n' "$PRIV" "$SLOT" "$UP" "$DOWN" "$MAIN" "$PSK" "$SLOT" >/etc/wireguard/xwnode.conf
+  systemctl enable -q wg-quick@xwnode; systemctl restart wg-quick@xwnode
+  if command -v ufw >/dev/null && ufw status | grep -q "Status: active"; then ufw allow 51821/udp >/dev/null; fi
+  ok "Node is ready. Open the panel: it shows Connected within a minute (UDP 51821 must be open)."
+  exit 0
+fi
 if [[ $ROLE == 1 ]]; then
   step "Tunnel"
   L=(tcp tcpmux stealth pck kcp quic ws wsmux wss wssmux xdi)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import base64,json,os,re,secrets,subprocess,threading,time,tempfile,hmac,hashlib
+import base64,ipaddress,json,os,re,secrets,subprocess,threading,time,tempfile,hmac,hashlib
 from urllib.parse import quote,urlencode
 from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
 D=os.environ.get('XW_DIR','/etc/x-wire'); WG=os.environ.get('XW_WG','/etc/wireguard/wg0.conf')
@@ -14,8 +14,8 @@ def load():
         for f,v in (('limit',0),('start',0),('exp',0),('down',0),('up',0),('last',[0,0])): p.setdefault(f,v)
         p.setdefault('devices',0); p.setdefault('hwids',{}); p.setdefault('sub',secrets.token_urlsafe(24))
         if p.pop('hold',False): p['on']=False
-        p.pop('owner',None)
-    d.pop('admins',None)
+        p.pop('owner',None); p.setdefault('node','')
+    d.pop('admins',None); d.setdefault('nodes',[]); d.setdefault('api',[])
     return d
 def pw(password,salt): return hashlib.pbkdf2_hmac('sha256',password.encode(),bytes.fromhex(salt),200000).hex()
 def state(p):
@@ -24,11 +24,12 @@ def state(p):
     if p['limit'] and p['down']+p['up']>=p['limit']: return 'full'
     return 'active'
 def amounts(b,p):
-    gb=float(b.get('gb') or 0); days=b.get('days')
-    if not 0<=gb<=100000: raise ValueError
-    p['limit']=int(gb*1e9)
-    if days not in (None,''):
-        days=int(days)
+    if b.get('gb') not in (None,''):
+        gb=float(b['gb'])
+        if not 0<=gb<=100000: raise ValueError
+        p['limit']=int(gb*1e9)
+    if b.get('days') not in (None,''):
+        days=int(b['days'])
         if not 0<=days<=3650: raise ValueError
         p['start']=int(time.time()); p['exp']=p['start']+days*86400 if days else 0
 def account(d,s):
@@ -49,7 +50,9 @@ def watch():
             with L:
                 d=load(); s=stats(); account(d,s)
                 if any((state(p)=='active')!=(p['pub'] in s) for p in d['peers']) and os.path.exists('/sys/class/net/wg0'): save(d)
-                else: write(DB,json.dumps(d))
+                else:
+                    write(DB,json.dumps(d))
+                    if os.path.exists('/sys/class/net/wg0'): nodes_sync(d)
         except Exception as e: print('watch:',e,flush=True)
 def write(p,t):
     with open(p+'.tmp','w') as f: f.write(t)
@@ -65,10 +68,38 @@ def save(d):
     if os.path.exists('/sys/class/net/wg0'):
         with tempfile.NamedTemporaryFile('w') as f:
             f.write(head+peers_conf(d)); f.flush(); run('wg','syncconf','wg0',f.name)
+        nodes_sync(d)
 def stats():
     try: rows=[l.split('\t') for l in run('wg','show','wg0','dump').splitlines()[1:]]
     except Exception: return {}
     return {r[0]:{'seen':int(r[4]),'rx':int(r[5]),'tx':int(r[6])} for r in rows}
+VERSION='0.0.3 beta'
+def sh(*a): return subprocess.run(a,capture_output=True,text=True).stdout
+def sync_conf(cmd,iface,text):
+    with tempfile.NamedTemporaryFile('w') as f:
+        f.write(text); f.flush(); sh('wg',cmd,iface,f.name)
+# Each node is a server-to-server link (xwnN). Users of a node are policy-routed into it, so they never connect to it directly.
+def nodes_sync(d):
+    live={f"xwn{n['slot']}":n for n in d['nodes']}
+    for i in os.listdir('/sys/class/net'):
+        if i.startswith('xwn') and i not in live: sh('ip','link','del',i); sh('ip','route','flush','table',str(1000+int(i[3:])))
+    for i,n in live.items():
+        t=str(1000+n['slot'])
+        sh('ip','route','replace','blackhole','default','table',t,'metric','4000')  # never leak through the main server
+        if not os.path.exists('/sys/class/net/'+i):
+            sh('ip','link','add',i,'type','wireguard'); sh('ip','address','add',f"10.67.{n['slot']}.1/30",'dev',i)
+        sync_conf('syncconf',i,f"[Interface]\nPrivateKey = {n['mkey']}\n[Peer]\nPublicKey = {n['pub']}\nPresharedKey = {n['psk']}\nEndpoint = {n['ip']}:51821\nAllowedIPs = 0.0.0.0/0\nPersistentKeepalive = 25\n")
+        sh('ip','link','set',i,'mtu','1380','up'); sh('sysctl','-qw',f'net.ipv4.conf.{i}.rp_filter=2')
+        sh('ip','route','replace','default','dev',i,'table',t,'metric','10')
+    slot={n['id']:n['slot'] for n in d['nodes']}
+    want={(p['ip'],str(1000+slot[p['node']])) for p in d['peers'] if p['node'] in slot}
+    have=set(re.findall(r'^1066:\s+from (\S+) lookup (\d+)',sh('ip','-4','rule','show'),re.M))
+    for ip,t in want-have: sh('ip','rule','add','pref','1066','from',ip,'table',t)
+    for ip,t in have-want: sh('ip','rule','del','pref','1066','from',ip,'table',t)
+def node_up(n):
+    r=sh('wg','show',f"xwn{n['slot']}",'latest-handshakes').split()
+    return len(r)==2 and time.time()-int(r[1])<180
+def node_key(n): return 'XWN1:'+base64.b64encode(f"{n['slot']} {n['key']} {n['mpub']} {n['psk']}".encode()).decode()
 def client(d,p):
     n=p['ip'].rsplit('.',1)[1]
     return f"[Interface]\nPrivateKey = {p['key']}\nAddress = {p['ip']}/32, fd66:66::{n}/128\nDNS = 1.1.1.1, 1.0.0.1\nMTU = 1280\n\n[Peer]\nPublicKey = {d['pub']}\nPresharedKey = {p['psk']}\nEndpoint = {C['endpoint']}\nAllowedIPs = 0.0.0.0/0, ::/0\nPersistentKeepalive = 15\n"
@@ -82,24 +113,83 @@ def devices(v):
     n=int(v or 0)
     if not 0<=n<=100: raise ValueError
     return n
+class Bad(Exception): pass
+def find(rows,i):
+    x=next((x for x in rows if x['id']==i),None)
+    if not x: raise KeyError
+    return x
+def operate(d,op,b):
+    if b.get('node') and b['node'] not in [n['id'] for n in d['nodes']]: raise Bad('node')
+    if op=='add':
+        name=str(b.get('name',''))
+        if not re.fullmatch(r'[A-Za-z0-9_-]{1,15}',name) or any(p['name']==name for p in d['peers']): raise Bad('name')
+        used={p['ip'] for p in d['peers']}
+        ip=next((f'10.66.0.{i}' for i in range(2,255) if f'10.66.0.{i}' not in used),None)
+        if not ip: raise Bad('full')
+        p={'id':secrets.token_hex(6),'name':name,'ip':ip,'on':True,'limit':0,'start':0,'exp':0,'down':0,'up':0,'devices':devices(b.get('devices')),'node':b.get('node') or '','sub':secrets.token_urlsafe(24)}
+        amounts(b,p); keys(p); d['peers'].append(p); return p
+    p=find(d['peers'],b.get('id'))
+    if op=='edit':
+        if 'devices' in b: p['devices']=devices(b['devices'])
+        if 'node' in b: p['node']=b['node'] or ''
+        amounts(b,p)
+        if b.get('reset'): p['down']=p['up']=0
+    elif op=='toggle': p['on']=not p['on']
+    elif op=='revoke': keys(p)
+    elif op=='delete': d['peers'].remove(p)
+    else: raise KeyError
+    return p
+def admin(d,op,b):
+    if op=='node_add':
+        name=str(b.get('name','')).strip()[:24]
+        try: ip=str(ipaddress.IPv4Address(str(b.get('ip','')).strip()))
+        except ValueError: raise Bad('ip')
+        if not name or any(n['ip']==ip for n in d['nodes']): raise Bad('ip')
+        slot=next(i for i in range(1,200) if i not in {n['slot'] for n in d['nodes']})
+        k,m=run('wg','genkey'),run('wg','genkey')
+        n={'id':secrets.token_hex(6),'name':name,'ip':ip,'slot':slot,'key':k,'pub':run('wg','pubkey',i=k),'mkey':m,'mpub':run('wg','pubkey',i=m),'psk':run('wg','genpsk')}
+        d['nodes'].append(n); return {'id':n['id'],'key':node_key(n)}
+    if op=='node_del':
+        if any(p['node']==b.get('id') for p in d['peers']): raise Bad('node_used')
+        d['nodes'].remove(find(d['nodes'],b.get('id'))); return {}
+    if op=='key_add':
+        t='xw_'+secrets.token_urlsafe(32)
+        d['api'].append({'id':secrets.token_hex(6),'name':str(b.get('name','')).strip()[:24] or 'API','hash':hashlib.sha256(t.encode()).hexdigest(),'created':int(time.time())}); return {'token':t}
+    if op=='key_del': d['api'].remove(find(d['api'],b.get('id'))); return {}
+    raise KeyError
+def view(d,p,s):
+    return {**{k:p[k] for k in ('id','name','ip','on','limit','exp','down','up','devices','node','sub')},'hw':[x['name'] for x in p['hwids'].values()],'state':state(p),'seen':max(p.get('seen',0),s.get(p['pub'],{}).get('seen',0))}
 WEB=os.path.join(os.path.dirname(os.path.abspath(__file__)),'web')
-STATIC={'/':('index.html','text/html; charset=utf-8'),**{'/'+f:(f,t) for f,t in (('style.css','text/css'),('app.js','text/javascript'),('logo.svg','image/svg+xml'),('arabic.woff2','font/woff2'),('latin.woff2','font/woff2'))}}
+STATIC={'/':'index.html',**{'/'+f:f for f in ('style.css','app.js','logo.svg','arabic.woff2','latin.woff2')}}
+TYPES={'html':'text/html; charset=utf-8','css':'text/css','js':'text/javascript','svg':'image/svg+xml','woff2':'font/woff2'}
 class H(BaseHTTPRequestHandler):
     def log_message(self,*a): pass
     def send(self,code,body=b'',type='application/json',extra=()):
         if not isinstance(body,bytes): body=(body if isinstance(body,str) else json.dumps(body)).encode()
         self.send_response(code)
-        for k,v in [('Content-Type',type),('Content-Length',str(len(body))),('Cache-Control','no-store'),('X-Frame-Options','DENY'),('X-Content-Type-Options','nosniff'),*extra]: self.send_header(k,v)
+        for k,v in [('Content-Type',type),('Content-Length',str(len(body))),('Cache-Control','no-store'),('X-Frame-Options','DENY'),('X-Content-Type-Options','nosniff'),('Referrer-Policy','no-referrer'),*extra]: self.send_header(k,v)
         self.end_headers(); self.wfile.write(body)
+    def file(self,name):
+        with open(os.path.join(WEB,name),'rb') as f: self.send(200,f.read(),TYPES[name.rsplit('.',1)[1]])
+    def body(self):
+        n=int(self.headers.get('Content-Length',0))
+        if not 0<=n<=4096: raise ValueError
+        b=json.loads(self.rfile.read(n) or b'{}')
+        if not isinstance(b,dict): raise ValueError
+        return b
     def authed(self):
         m=re.search(r'(?:^|; )s=([\w-]+)',self.headers.get('Cookie',''))
         if not m or S.get(m[1],0)<time.time(): return False
         self.sid=m[1]; return True
-    def subscribe(self,token):
+    def subscribe(self,token,info):
         hw=self.headers.get('x-hwid','').strip()[:128]
         with L:
             d=load(); p=next((p for p in d['peers'] if hmac.compare_digest(p['sub'].encode(),token.encode())),None)
             if not p: return self.send(404,{})
+            if info:
+                node=next((n['name'] for n in d['nodes'] if n['id']==p['node']),'')
+                return self.send(200,{**{k:p[k] for k in ('name','limit','exp','down','up','devices')},'count':len(p['hwids']),'state':state(p),'node':node,'now':int(time.time())})
+            if not hw and 'text/html' in self.headers.get('Accept',''): return self.file('sub.html')
             if state(p)!='active': return self.send(403,'inactive','text/plain')
             if p['devices'] and hw not in p['hwids']:
                 if not hw: return self.send(403,'this app does not send a device id','text/plain',[('x-hwid-active','true'),('x-hwid-not-supported','true')])
@@ -107,67 +197,71 @@ class H(BaseHTTPRequestHandler):
             if hw and (hw in p['hwids'] or len(p['hwids'])<100):
                 p['hwids'][hw]={'name':(self.headers.get('x-device-model') or self.headers.get('User-Agent') or '')[:40],'seen':int(time.time())}
                 write(DB,json.dumps(d))
-            info=f"upload={p['up']}; download={p['down']}; total={p['limit']}; expire={p['exp']}"
-            self.send(200,base64.b64encode(uri(d,p).encode()),'text/plain',[('subscription-userinfo',info),('profile-title','X-Wire '+p['name']),('profile-update-interval','12')])
-    def do_GET(self):
-        try:
-            if self.path in STATIC:
-                name,kind=STATIC[self.path]
-                with open(os.path.join(WEB,name),'rb') as f: return self.send(200,f.read(),kind)
-            m=re.fullmatch(r'/sub/([\w-]{20,64})',self.path.split('?')[0])
-            if m: return self.subscribe(m[1])
-            if not self.authed(): return self.send(401,{})
+            self.send(200,base64.b64encode(uri(d,p).encode()),'text/plain',[('subscription-userinfo',f"upload={p['up']}; download={p['down']}; total={p['limit']}; expire={p['exp']}"),('profile-title','X-Wire '+p['name']),('profile-update-interval','12')])
+    # Public API: https://<panel domain>/v1/...  with  Authorization: Bearer <key>
+    def v1(self):
+        t=self.headers.get('Authorization','')[7:]
+        parts=self.path.split('?')[0].strip('/').split('/')[1:]
+        with L:
             d=load()
-            if self.path=='/api/state':
-                s=stats()
-                return self.send(200,{'now':int(time.time()),'daily':d.get('daily',{}),'peers':[{**{k:p[k] for k in ('id','name','ip','on','limit','exp','down','up','devices','sub')},'hw':[x['name'] for x in p['hwids'].values()],'state':state(p),'seen':max(p.get('seen',0),s.get(p['pub'],{}).get('seen',0))} for p in d['peers']]})
-            m=re.fullmatch(r'/api/(conf|qr)/(\w+)',self.path)
-            p=m and next((p for p in d['peers'] if p['id']==m[2]),None)
-            if not p: return self.send(404,{})
-            if m[1]=='conf': return self.send(200,client(d,p),'text/plain',[('Content-Disposition',f'attachment; filename="{p["name"]}.conf"')])
-            self.send(200,run('qrencode','-t','SVG','-o','-',i=client(d,p)),'image/svg+xml')
-        except Exception as e:
-            print('error:',e,flush=True); self.send(500,{})
-    def do_POST(self):
-        if self.headers.get('X-Panel')!='1': return self.send(403,{})
+            if not any(hmac.compare_digest(k['hash'],hashlib.sha256(t.encode()).hexdigest()) for k in d['api']):
+                return self.send(401,{'error':'unauthorized'})
+            account(d,stats()); s=stats(); m=self.command
+            full=lambda p:{**view(d,p,s),'sub_url':f"https://{self.headers.get('Host','')}/sub/{p['sub']}",'config':client(d,p)}
+            if parts==['info'] and m=='GET':
+                return self.send(200,{'version':VERSION,'users':len(d['peers']),'active':sum(state(p)=='active' for p in d['peers']),'traffic':sum(p['down']+p['up'] for p in d['peers']),'nodes':[{'id':n['id'],'name':n['name'],'connected':node_up(n)} for n in d['nodes']]})
+            if parts==['users'] and m=='GET': return self.send(200,[view(d,p,s) for p in d['peers']])
+            if parts==['users'] and m=='POST': p=operate(d,'add',self.body()); save(d); return self.send(201,full(p))
+            if len(parts)==2 and parts[0]=='users':
+                if m=='GET': return self.send(200,full(find(d['peers'],parts[1])))
+                if m=='PATCH': p=operate(d,'edit',{**self.body(),'id':parts[1]}); save(d); return self.send(200,full(p))
+                if m=='DELETE': operate(d,'delete',{'id':parts[1]}); save(d); return self.send(200,{})
+            self.send(404,{'error':'not_found'})
+    def route(self):
         try:
-            n=int(self.headers.get('Content-Length',0))
-            if not 0<=n<=4096: return self.send(413,{})
-            b=json.loads(self.rfile.read(n) or b'{}')
-            if self.path=='/api/login':
-                if not hmac.compare_digest(pw(str(b.get('password',''))[:200],C['salt']),C['hash']):
-                    with SLOW: time.sleep(1)
-                    return self.send(401,{})
-                t=secrets.token_urlsafe(32); S[t]=time.time()+86400
-                return self.send(200,{},extra=[('Set-Cookie',f's={t}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=86400')])
-            if not self.authed(): return self.send(401,{})
-            if self.path=='/api/logout':
-                S.pop(self.sid,None); return self.send(200,{})
-            with L:
-                d=load(); account(d,stats())
-                if self.path=='/api/add':
-                    name=str(b.get('name',''))
-                    if not re.fullmatch(r'[A-Za-z0-9_-]{1,15}',name) or any(p['name']==name for p in d['peers']): return self.send(400,{'error':'نام باید یکتا و حداکثر ۱۵ حرف انگلیسی یا عدد باشد'})
-                    used={p['ip'] for p in d['peers']}
-                    ip=next((f'10.66.0.{i}' for i in range(2,255) if f'10.66.0.{i}' not in used),None)
-                    if not ip: return self.send(400,{'error':'ظرفیت پر شده است'})
-                    p={'id':secrets.token_hex(6),'name':name,'ip':ip,'on':True,'limit':0,'start':0,'exp':0,'down':0,'up':0,'devices':devices(b.get('devices')),'sub':secrets.token_urlsafe(24)}
-                    amounts(b,p); keys(p); d['peers'].append(p)
-                else:
-                    p=next((p for p in d['peers'] if p['id']==b.get('id')),None)
-                    if not p: return self.send(404,{})
-                    if self.path=='/api/toggle': p['on']=not p['on']
-                    elif self.path=='/api/edit':
-                        p['devices']=devices(b.get('devices')); amounts(b,p)
-                        if b.get('reset'): p['down']=p['up']=0
-                    elif self.path=='/api/revoke': keys(p)
-                    elif self.path=='/api/delete': d['peers'].remove(p)
-                    else: return self.send(404,{})
-                save(d)
-            self.send(200,{'id':p['id']})
-        except ValueError: self.send(400,{'error':'عدد واردشده نامعتبر است'})
+            if self.path.startswith('/v1/'): return self.v1()
+            if self.command=='GET': return self.get()
+            if self.command=='POST': return self.post()
+            self.send(404,{})
+        except Bad as e: self.send(400,{'error':str(e)})
+        except KeyError: self.send(404,{'error':'not_found'})
+        except (ValueError,TypeError): self.send(400,{'error':'number'})
         except Exception as e:
-            print('error:',e,flush=True); self.send(500,{'error':'خطا در سرور. لاگ x-wire-panel را ببینید'})
+            print('error:',e,flush=True); self.send(500,{'error':'server'})
+    do_GET=do_POST=do_PATCH=do_DELETE=route
+    def get(self):
+        path,_,query=self.path.partition('?')
+        if path in STATIC: return self.file(STATIC[path])
+        m=re.fullmatch(r'/sub/([\w-]{20,64})',path)
+        if m: return self.subscribe(m[1],query=='info=1')
+        if not self.authed(): return self.send(401,{})
+        d=load()
+        if path=='/api/state':
+            s=stats()
+            return self.send(200,{'now':int(time.time()),'daily':d.get('daily',{}),'peers':[view(d,p,s) for p in d['peers']],
+              'nodes':[{'id':n['id'],'name':n['name'],'ip':n['ip'],'up':node_up(n),'key':node_key(n)} for n in d['nodes']],
+              'api':[{k:x[k] for k in ('id','name','created')} for x in d['api']]})
+        m=re.fullmatch(r'/api/(conf|qr)/(\w+)',path)
+        if not m: return self.send(404,{})
+        p=find(d['peers'],m[2])
+        if m[1]=='conf': return self.send(200,client(d,p),'text/plain',[('Content-Disposition',f'attachment; filename="{p["name"]}.conf"')])
+        self.send(200,run('qrencode','-t','SVG','-o','-',i=client(d,p)),'image/svg+xml')
+    def post(self):
+        if self.headers.get('X-Panel')!='1': return self.send(403,{})
+        b=self.body(); op=self.path[5:]
+        if op=='login':
+            if not hmac.compare_digest(pw(str(b.get('password',''))[:200],C['salt']),C['hash']):
+                with SLOW: time.sleep(1)
+                return self.send(401,{})
+            t=secrets.token_urlsafe(32); S[t]=time.time()+86400
+            return self.send(200,{},extra=[('Set-Cookie',f's={t}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=86400')])
+        if not self.authed(): return self.send(401,{})
+        if op=='logout': S.pop(self.sid,None); return self.send(200,{})
+        with L:
+            d=load(); account(d,stats())
+            out=admin(d,op,b) if op.startswith(('node_','key_')) else {'id':operate(d,op,b)['id']}
+            save(d)
+        self.send(200,out)
 if __name__=='__main__':
     os.umask(0o077); save(load())
     if not os.environ.get('XW_INIT'):

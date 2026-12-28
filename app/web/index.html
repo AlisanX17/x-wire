@@ -1,31 +1,10 @@
 <!doctype html>
 <html lang="fa" dir="rtl">
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>X-Wire</title><link rel="icon" href="logo.svg"><link rel="stylesheet" href="style.css">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>X-Wire</title><link rel="icon" href="/logo.svg"><link rel="stylesheet" href="/style.css">
 <body>
-<form id="login" class="card" hidden><img src="logo.svg" alt=""><h1>X-Wire</h1><input type="password" id="pass" placeholder="رمز عبور" autocomplete="current-password" required><button class="main">ورود</button></form>
+<form id="login" class="card" hidden><img src="/logo.svg" alt=""><h1>X-Wire</h1><input type="password" id="pass" data-p="password" autocomplete="current-password" required><button class="main" data-t="login"></button></form>
 <div id="app" hidden>
-<aside><img src="logo.svg" alt=""><b>X-Wire</b>
-<nav><button data-v="home" aria-current="true">پیشخوان</button><button data-v="users">کاربران</button></nav>
-<div class="tools"><button id="theme">روز / شب</button><button id="out">خروج</button></div><small dir="ltr">0.0.2 beta</small></aside>
-<main>
-<div class="top"><h1 id="title">پیشخوان</h1><button class="main" id="new">کاربر جدید</button></div>
-<section id="home">
-<div class="card hero"><div><span>مصرف ۳۰ روز</span><strong id="total"></strong></div><div><span>امروز</span><strong id="today"></strong></div><div><span>آنلاین</span><strong id="online"></strong></div><div id="chart"></div></div>
-<div id="counts" class="counts"></div>
-<div class="two"><div class="card"><h2>نیاز به رسیدگی</h2><div id="alerts"></div></div><div class="card"><h2>پرمصرف‌ها</h2><div id="tops"></div></div></div>
-</section>
-<section id="users" hidden>
-<div class="bar"><input id="q" placeholder="جستجوی نام یا IP"><select id="sort"><option value="new">جدیدترین</option><option value="use">بیشترین مصرف</option><option value="exp">نزدیک‌ترین انقضا</option></select></div>
-<div id="chips" class="chips"></div><div id="list" class="card list"></div>
-</section>
-</main></div>
-<dialog id="sheet"></dialog>
-<dialog id="edit"><form id="ef"><h2 id="et"></h2>
-<label id="ln">نام (انگلیسی)<input id="name" dir="ltr" maxlength="15" pattern="[A-Za-z0-9_\-]+"></label>
-<label>حجم (گیگابایت، ۰ نامحدود)<input id="gb" type="number" min="0" step="any" required></label>
-<label>مدت از امروز (روز، ۰ نامحدود)<input id="days" type="number" min="0" max="3650"></label>
-<label>تعداد دستگاه HWID (۰ نامحدود)<input id="devs" type="number" min="0" max="100" required></label>
-<label id="lr"><input id="zero" type="checkbox"> صفر کردن مصرف</label>
-<div class="row"><button class="main">ذخیره</button><button type="button" id="cancel">انصراف</button></div></form></dialog>
-<div id="msg" role="status"></div>
-<script src="app.js"></script>
+<aside><img src="/logo.svg" alt=""><b>X-Wire</b><nav></nav><small dir="ltr">0.0.3 beta</small></aside>
+<main><div class="top"><h1 id="title"></h1><button class="main" id="new" data-t="newUser"></button></div><section id="page"></section></main></div>
+<dialog id="sheet"></dialog><dialog id="edit"></dialog><div id="msg" role="status"></div>
+<script src="/app.js"></script>
