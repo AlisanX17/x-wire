@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-import json,os,re,secrets,subprocess,threading,time,tempfile,hmac,hashlib
+import base64,json,os,re,secrets,subprocess,threading,time,tempfile,hmac,hashlib
+from urllib.parse import quote,urlencode
 from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
 D=os.environ.get('XW_DIR','/etc/x-wire'); WG=os.environ.get('XW_WG','/etc/wireguard/wg0.conf')
 DB=D+'/db.json'; L=threading.Lock(); SLOW=threading.Lock(); S={}
@@ -11,17 +12,14 @@ def load():
         k=run('wg','genkey'); d={'key':k,'pub':run('wg','pubkey',i=k),'peers':[]}
     for p in d['peers']:
         for f,v in (('limit',0),('start',0),('exp',0),('down',0),('up',0),('last',[0,0])): p.setdefault(f,v)
-        p.setdefault('owner','')
-    d.setdefault('admins',[])
+        p.setdefault('devices',0); p.setdefault('hwids',{}); p.setdefault('sub',secrets.token_urlsafe(24))
+        if p.pop('hold',False): p['on']=False
+        p.pop('owner',None)
+    d.pop('admins',None)
     return d
 def pw(password,salt): return hashlib.pbkdf2_hmac('sha256',password.encode(),bytes.fromhex(salt),200000).hex()
-def rem(p): return max(0,p['limit']-p['down']-p['up'])
-def charge(a,delta):
-    if a:
-        if delta>0 and a['spent']+delta>a['quota']: raise PermissionError('حجم شما کافی نیست')
-        a['spent']=max(0,a['spent']+delta)
 def state(p):
-    if not p['on'] or p.get('hold'): return 'off'
+    if not p['on'] : return 'off'
     if p['exp'] and time.time()>=p['exp']: return 'expired'
     if p['limit'] and p['down']+p['up']>=p['limit']: return 'full'
     return 'active'
@@ -60,7 +58,7 @@ def peers_conf(d): return ''.join(f"\n[Peer]\nPublicKey = {p['pub']}\nPresharedK
 def save(d):
     head=f"[Interface]\nPrivateKey = {d['key']}\nListenPort = {C['wg_port']}\n"
     nat=f"-s 10.66.0.0/24 -o {C['wan']} -j MASQUERADE"
-    up=f"iptables -t nat -A POSTROUTING {nat}; iptables -I FORWARD -i %i -j ACCEPT; iptables -I FORWARD -o %i -j ACCEPT"
+    up=f"iptables -t mangle -A FORWARD -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu; iptables -t nat -A POSTROUTING {nat}; iptables -I FORWARD -i %i -j ACCEPT; iptables -I FORWARD -o %i -j ACCEPT"
     down=up.replace(' -A ',' -D ').replace(' -I ',' -D ')
     write(DB,json.dumps(d))
     write(WG,head+f"Address = 10.66.0.1/24\nMTU = 1280\nPostUp = {up}\nPostDown = {down}\n"+peers_conf(d))
@@ -72,9 +70,20 @@ def stats():
     except Exception: return {}
     return {r[0]:{'seen':int(r[4]),'rx':int(r[5]),'tx':int(r[6])} for r in rows}
 def client(d,p):
-    return f"[Interface]\nPrivateKey = {p['key']}\nAddress = {p['ip']}/32\nDNS = 1.1.1.1\nMTU = 1280\n\n[Peer]\nPublicKey = {d['pub']}\nPresharedKey = {p['psk']}\nEndpoint = {C['endpoint']}\nAllowedIPs = 0.0.0.0/0\nPersistentKeepalive = 25\n"
+    n=p['ip'].rsplit('.',1)[1]
+    return f"[Interface]\nPrivateKey = {p['key']}\nAddress = {p['ip']}/32, fd66:66::{n}/128\nDNS = 1.1.1.1, 1.0.0.1\nMTU = 1280\n\n[Peer]\nPublicKey = {d['pub']}\nPresharedKey = {p['psk']}\nEndpoint = {C['endpoint']}\nAllowedIPs = 0.0.0.0/0, ::/0\nPersistentKeepalive = 15\n"
+def uri(d,p):
+    n=p['ip'].rsplit('.',1)[1]
+    q=urlencode({'publickey':d['pub'],'presharedkey':p['psk'],'address':f"{p['ip']}/32,fd66:66::{n}/128",'mtu':1280,'keepalive':15},quote_via=quote)
+    return f"wireguard://{quote(p['key'],safe='')}@{C['endpoint']}?{q}#{quote('X-Wire '+p['name'])}"
+def keys(p):
+    k=run('wg','genkey'); p.update(key=k,pub=run('wg','pubkey',i=k),psk=run('wg','genpsk'),last=[0,0],hwids={})
+def devices(v):
+    n=int(v or 0)
+    if not 0<=n<=100: raise ValueError
+    return n
 WEB=os.path.join(os.path.dirname(os.path.abspath(__file__)),'web')
-STATIC={'/':('index.html','text/html; charset=utf-8'),'/style.css':('style.css','text/css'),'/app.js':('app.js','text/javascript'),'/logo.svg':('logo.svg','image/svg+xml'),'/font.woff2':('font.woff2','font/woff2')}
+STATIC={'/':('index.html','text/html; charset=utf-8'),**{'/'+f:(f,t) for f,t in (('style.css','text/css'),('app.js','text/javascript'),('logo.svg','image/svg+xml'),('arabic.woff2','font/woff2'),('latin.woff2','font/woff2'))}}
 class H(BaseHTTPRequestHandler):
     def log_message(self,*a): pass
     def send(self,code,body=b'',type='application/json',extra=()):
@@ -84,29 +93,41 @@ class H(BaseHTTPRequestHandler):
         self.end_headers(); self.wfile.write(body)
     def authed(self):
         m=re.search(r'(?:^|; )s=([\w-]+)',self.headers.get('Cookie',''))
-        t=S.get(m[1]) if m else None
-        if not t or t[0]<time.time(): return False
-        self.sid,self.who=m[1],t[1]
-        return not self.who or any(a['id']==self.who and a['on'] for a in load()['admins'])
+        if not m or S.get(m[1],0)<time.time(): return False
+        self.sid=m[1]; return True
+    def subscribe(self,token):
+        hw=self.headers.get('x-hwid','').strip()[:128]
+        with L:
+            d=load(); p=next((p for p in d['peers'] if hmac.compare_digest(p['sub'].encode(),token.encode())),None)
+            if not p: return self.send(404,{})
+            if state(p)!='active': return self.send(403,'inactive','text/plain')
+            if p['devices'] and hw not in p['hwids']:
+                if not hw: return self.send(403,'this app does not send a device id','text/plain',[('x-hwid-active','true'),('x-hwid-not-supported','true')])
+                if len(p['hwids'])>=p['devices']: return self.send(403,'device limit reached','text/plain',[('x-hwid-active','true'),('x-hwid-max-devices-reached','true'),('x-hwid-limit','true')])
+            if hw and (hw in p['hwids'] or len(p['hwids'])<100):
+                p['hwids'][hw]={'name':(self.headers.get('x-device-model') or self.headers.get('User-Agent') or '')[:40],'seen':int(time.time())}
+                write(DB,json.dumps(d))
+            info=f"upload={p['up']}; download={p['down']}; total={p['limit']}; expire={p['exp']}"
+            self.send(200,base64.b64encode(uri(d,p).encode()),'text/plain',[('subscription-userinfo',info),('profile-title','X-Wire '+p['name']),('profile-update-interval','12')])
     def do_GET(self):
-        if self.path in STATIC:
-            name,kind=STATIC[self.path]
-            with open(os.path.join(WEB,name),'rb') as f: return self.send(200,f.read(),kind)
-        if not self.authed(): return self.send(401,{})
-        d=load()
-        a=next((a for a in d['admins'] if a['id']==self.who),None)
-        if self.who: d['peers']=[p for p in d['peers'] if p['owner']==self.who]
-        if self.path=='/api/me': return self.send(200,{'owner':not a,'name':a['name'] if a else 'admin','quota':a['quota'] if a else 0,'spent':a['spent'] if a else 0})
-        if self.path=='/api/admins' and not a: return self.send(200,[{**{k:x[k] for k in ('id','name','quota','spent','on')},'users':sum(p['owner']==x['id'] for p in d['peers'])} for x in d['admins']])
-        if self.path=='/api/peers':
-            s=stats()
-            return self.send(200,[{**{k:p[k] for k in ('id','name','ip','on','limit','start','exp','down','up')},'state':state(p),'seen':max(p.get('seen',0),s.get(p['pub'],{}).get('seen',0))} for p in d['peers']])
-        if self.path=='/api/traffic': return self.send(200,{} if a else d.get('daily',{}))
-        m=re.fullmatch(r'/api/(conf|qr)/(\w+)',self.path)
-        p=m and next((p for p in d['peers'] if p['id']==m[2]),None)
-        if not p: return self.send(404,{})
-        if m[1]=='conf': return self.send(200,client(d,p),'text/plain',[('Content-Disposition',f'attachment; filename="{p["name"]}.conf"')])
-        self.send(200,run('qrencode','-t','SVG','-o','-',i=client(d,p)),'image/svg+xml')
+        try:
+            if self.path in STATIC:
+                name,kind=STATIC[self.path]
+                with open(os.path.join(WEB,name),'rb') as f: return self.send(200,f.read(),kind)
+            m=re.fullmatch(r'/sub/([\w-]{20,64})',self.path.split('?')[0])
+            if m: return self.subscribe(m[1])
+            if not self.authed(): return self.send(401,{})
+            d=load()
+            if self.path=='/api/state':
+                s=stats()
+                return self.send(200,{'now':int(time.time()),'daily':d.get('daily',{}),'peers':[{**{k:p[k] for k in ('id','name','ip','on','limit','exp','down','up','devices','sub')},'hw':[x['name'] for x in p['hwids'].values()],'state':state(p),'seen':max(p.get('seen',0),s.get(p['pub'],{}).get('seen',0))} for p in d['peers']]})
+            m=re.fullmatch(r'/api/(conf|qr)/(\w+)',self.path)
+            p=m and next((p for p in d['peers'] if p['id']==m[2]),None)
+            if not p: return self.send(404,{})
+            if m[1]=='conf': return self.send(200,client(d,p),'text/plain',[('Content-Disposition',f'attachment; filename="{p["name"]}.conf"')])
+            self.send(200,run('qrencode','-t','SVG','-o','-',i=client(d,p)),'image/svg+xml')
+        except Exception as e:
+            print('error:',e,flush=True); self.send(500,{})
     def do_POST(self):
         if self.headers.get('X-Panel')!='1': return self.send(403,{})
         try:
@@ -114,71 +135,37 @@ class H(BaseHTTPRequestHandler):
             if not 0<=n<=4096: return self.send(413,{})
             b=json.loads(self.rfile.read(n) or b'{}')
             if self.path=='/api/login':
-                user=str(b.get('user') or 'admin'); secret=str(b.get('password',''))[:200]
-                x=next((x for x in load()['admins'] if x['name']==user and x['on']),None)
-                salt,good,who=(C['salt'],C['hash'],'') if user=='admin' else (x['salt'],x['hash'],x['id']) if x else (C['salt'],'',None)
-                if not hmac.compare_digest(pw(secret,salt),good):
+                if not hmac.compare_digest(pw(str(b.get('password',''))[:200],C['salt']),C['hash']):
                     with SLOW: time.sleep(1)
                     return self.send(401,{})
-                t=secrets.token_urlsafe(32); S[t]=(time.time()+86400,who)
+                t=secrets.token_urlsafe(32); S[t]=time.time()+86400
                 return self.send(200,{},extra=[('Set-Cookie',f's={t}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=86400')])
             if not self.authed(): return self.send(401,{})
             if self.path=='/api/logout':
                 S.pop(self.sid,None); return self.send(200,{})
             with L:
                 d=load(); account(d,stats())
-                me=next((x for x in d['admins'] if x['id']==self.who),None)
-                if self.path.startswith('/api/admin_'):
-                    if me: return self.send(403,{})
-                    x=next((x for x in d['admins'] if x['id']==b.get('id')),None)
-                    op=self.path[11:]; secret=str(b.get('password',''))
-                    if op in ('add','edit'):
-                        gb=float(b.get('gb') or 0)
-                        if not 0<=gb<=1000000: raise ValueError
-                        if (op=='add' or secret) and len(secret)<8: raise PermissionError('رمز حداقل ۸ کاراکتر باشد')
-                    if op=='add':
-                        name=str(b.get('name',''))
-                        if not re.fullmatch(r'[A-Za-z0-9_-]{3,15}',name) or name=='admin' or any(y['name']==name for y in d['admins']): raise PermissionError('نام فروشنده تکراری یا نامعتبر است')
-                        x={'id':secrets.token_hex(6),'name':name,'spent':0,'on':True}; d['admins'].append(x)
-                    elif not x: return self.send(404,{})
-                    if op in ('add','edit'):
-                        x['quota']=int(gb*1e9)
-                        if secret: x['salt']=secrets.token_hex(16); x['hash']=pw(secret,x['salt'])
-                    elif op=='toggle':
-                        x['on']=not x['on']
-                        for p in d['peers']:
-                            if p['owner']==x['id']: p['hold']=not x['on']
-                    elif op=='del':
-                        if any(p['owner']==x['id'] for p in d['peers']): raise PermissionError('اول کاربران این فروشنده را حذف کنید')
-                        d['admins'].remove(x)
-                    else: return self.send(404,{})
-                    save(d); return self.send(200,{})
                 if self.path=='/api/add':
                     name=str(b.get('name',''))
                     if not re.fullmatch(r'[A-Za-z0-9_-]{1,15}',name) or any(p['name']==name for p in d['peers']): return self.send(400,{'error':'نام باید یکتا و حداکثر ۱۵ حرف انگلیسی یا عدد باشد'})
                     used={p['ip'] for p in d['peers']}
                     ip=next((f'10.66.0.{i}' for i in range(2,255) if f'10.66.0.{i}' not in used),None)
                     if not ip: return self.send(400,{'error':'ظرفیت پر شده است'})
-                    k=run('wg','genkey')
-                    d['peers'].append({'id':secrets.token_hex(6),'name':name,'ip':ip,'key':k,'pub':run('wg','pubkey',i=k),'psk':run('wg','genpsk'),'on':True,'limit':0,'start':0,'exp':0,'down':0,'up':0,'last':[0,0]})
-                    new=d['peers'][-1]; amounts(b,new); new['owner']=self.who
-                    if me and not new['limit']: raise PermissionError('حجم باید بیشتر از صفر باشد')
-                    charge(me,new['limit'])
+                    p={'id':secrets.token_hex(6),'name':name,'ip':ip,'on':True,'limit':0,'start':0,'exp':0,'down':0,'up':0,'devices':devices(b.get('devices')),'sub':secrets.token_urlsafe(24)}
+                    amounts(b,p); keys(p); d['peers'].append(p)
                 else:
-                    p=next((p for p in d['peers'] if p['id']==b.get('id') and (not me or p['owner']==me['id'])),None)
+                    p=next((p for p in d['peers'] if p['id']==b.get('id')),None)
                     if not p: return self.send(404,{})
                     if self.path=='/api/toggle': p['on']=not p['on']
                     elif self.path=='/api/edit':
-                        old=rem(p); amounts(b,p)
+                        p['devices']=devices(b.get('devices')); amounts(b,p)
                         if b.get('reset'): p['down']=p['up']=0
-                        if me and not p['limit']: raise PermissionError('حجم باید بیشتر از صفر باشد')
-                        charge(me,rem(p)-old)
-                    elif self.path=='/api/delete': charge(me,-rem(p)); d['peers'].remove(p)
+                    elif self.path=='/api/revoke': keys(p)
+                    elif self.path=='/api/delete': d['peers'].remove(p)
                     else: return self.send(404,{})
                 save(d)
-            self.send(200,{})
-        except PermissionError as e: self.send(400,{'error':str(e)})
-        except ValueError: self.send(400,{'error':'عدد حجم یا روز نامعتبر است'})
+            self.send(200,{'id':p['id']})
+        except ValueError: self.send(400,{'error':'عدد واردشده نامعتبر است'})
         except Exception as e:
             print('error:',e,flush=True); self.send(500,{'error':'خطا در سرور. لاگ x-wire-panel را ببینید'})
 if __name__=='__main__':

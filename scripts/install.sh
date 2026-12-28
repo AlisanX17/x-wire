@@ -9,7 +9,7 @@ ask(){ local v; while true; do read -rp "  $2${4:+ [$4]}: " v || die "No input";
 port(){ while true; do ask "$1" "$2" '^[1-9][0-9]{0,4}$' "$3"; ((${!1}<65536)) && [[ ! ${!1} =~ ^(80|443|8088)$ ]] && break; echo "  Use 1-65535, except 80, 443 and 8088."; done; }
 free(){ [[ -z $(ss -Hln$1 "sport = :$2") ]] || die "Port $2 ($1) is already in use"; }
 
-echo -e "\n\e[1;34m  X-Wire \e[33m0.0.1 beta\e[0m"
+echo -e "\n\e[1;34m  X-Wire \e[33m0.0.2 beta\e[0m"
 migrate
 step "Which server is this?"
 echo "  1) Iran (install this first)   2) Kharej"
@@ -19,6 +19,7 @@ if [[ $ROLE == 1 ]]; then
   L=(tcp tcpmux stealth pck kcp quic ws wsmux wss wssmux xdi)
   echo "  TCP: 1) tcp 2) tcpmux 3) stealth 4) pck   UDP: 5) kcp 6) quic"
   echo "  WebSocket: 7) ws 8) wsmux 9) wss 10) wssmux   ICMP: 11) xdi"
+  echo "  Gaming: 5) kcp or 6) quic usually give lower ping if your network allows UDP."
   ask N "Transport" '^([1-9]|1[01])$' 1; T=${L[$((N-1))]}
   port TPORT "Tunnel port" 3080
   while true; do port WPORT "WireGuard port" 51820; [[ $WPORT != "$TPORT" ]] && break; echo "  Ports must differ."; done
@@ -29,6 +30,7 @@ else
   ask IRAN "Iran server IP" '^[A-Za-z0-9.-]+$'
   ask DOMAIN "Panel domain (A record to the Iran IP)" '^[A-Za-z0-9.-]+\.[A-Za-z]{2,}$'
 fi
+tune
 step "Installing requirements"
 apt-get update -qq
 apt-get install -y -qq curl openssl iproute2 >/dev/null
@@ -87,4 +89,4 @@ printf '%s {\n\treverse_proxy 127.0.0.1:8088\n}\n' "$DOMAIN" >/etc/caddy/Caddyfi
 systemctl enable -q caddy; systemctl restart caddy
 allow 80/tcp 443/tcp
 echo; ok "X-Wire is ready"
-echo "  Panel:    https://$DOMAIN"; echo "  User:     admin"; echo "  Password: $PASS   (shown only once)"
+echo "  Panel:    https://$DOMAIN"; echo "  Password: $PASS   (shown only once)"

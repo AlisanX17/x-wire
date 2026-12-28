@@ -1,6 +1,12 @@
 die(){ echo -e "\e[31m✗ $*\e[0m" >&2; exit 1; }
 ok(){ echo -e "\e[32m✓\e[0m $*"; }
 step(){ echo -e "\n\e[1;33m▸ $*\e[0m"; }
+# Safe latency tuning; anything the kernel does not support is skipped.
+tune(){
+  modprobe tcp_bbr 2>/dev/null || true
+  printf '%s\n' net.core.default_qdisc=fq net.ipv4.tcp_congestion_control=bbr net.core.rmem_max=8388608 net.core.wmem_max=8388608 net.ipv4.tcp_mtu_probing=1 >/etc/sysctl.d/98-x-wire-net.conf
+  sysctl -e -q -p /etc/sysctl.d/98-x-wire-net.conf 2>/dev/null || true
+}
 # Moves an old "wgpanel" install to the x-wire names; data is kept.
 migrate(){
   [[ -d /etc/wgpanel && ! -e /etc/x-wire ]] || return 0
@@ -22,5 +28,5 @@ deploy(){
   install -d /opt/x-wire/web
   install -m644 app/server.py /opt/x-wire/
   install -m644 app/web/* /opt/x-wire/web/
-  if [[ -f /root/font.woff2 ]]; then install -m644 /root/font.woff2 /opt/x-wire/web/; fi
+  rm -f /opt/x-wire/web/font.woff2
 }

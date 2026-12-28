@@ -1,8 +1,10 @@
-<p align="center"><img src="docs/banner.svg" alt="X-Wire"></p>
+<p align="center"><img src="docs/banner.svg" alt="ایکس‌وایر"></p>
+
+<p align="center"><img src="docs/features.svg" alt="محدودیت دستگاه، تنظیم بازی، پیشخوان تازه"></p>
 
 <div dir="rtl">
 
-پنل ساده و مینیمال وایرگارد با تانل BackPack. نسخه‌ی **0.0.1 beta**
+پنل ساده و مینیمال وایرگارد با تانل BackPack. نسخه‌ی **0.0.2 beta**
 
 ## نصب
 
@@ -32,12 +34,26 @@ bash <(curl -fsSL https://raw.githubusercontent.com/AlisanX17/X-WireGuard/main/i
 
 <div dir="rtl">
 
-## امکانات
+## مسیر اتصال
 
-- پیشخوان با آمار و نمودار ۳۰ روزه
-- کاربران با حجم، مدت، QR و فایل کانفیگ
-- فروشندگان با سهمیه‌ی حجم
-- حالت روز و شب
+</div>
+
+<p align="center"><img src="docs/flow.svg" alt="دستگاه، سرور ایران، تانل، سرور خارج، اینترنت"></p>
+
+<div dir="rtl">
+
+## محدودیت دستگاه (HWID)
+
+خود وایرگارد شناسه‌ی دستگاه ندارد، برای همین محدودیت روی **لینک اشتراک** اعمال می‌شود. برنامه‌هایی مثل Happ و v2RayTun این شناسه را می‌فرستند.
+
+- عدد ۰ یعنی نامحدود.
+- برای کاربر محدود فقط لینک اشتراک بدهید. فایل `.conf` و QR این محدودیت را دور می‌زنند.
+- «آزاد کردن دستگاه‌ها» کلید را هم عوض می‌کند تا دستگاه قبلی قطع شود.
+- شناسه را برنامه می‌فرستد و کاربر حرفه‌ای می‌تواند جعلش کند.
+
+## برای بازی
+
+سرور ایرانِ نزدیک انتخاب کنید و اگر شبکه اجازه می‌دهد تانل `kcp` یا `quic` بگذارید. پینگ نهایی به مسیر شبکه بستگی دارد.
 
 ## ساختار
 
@@ -46,12 +62,12 @@ bash <(curl -fsSL https://raw.githubusercontent.com/AlisanX17/X-WireGuard/main/i
 ```
 app/       server.py, web/
 scripts/   install.sh, update.sh, common.sh
-docs/      banner.svg
+docs/      banner.svg, features.svg, flow.svg
 licenses/  OFL.txt
 ```
 
 <div dir="rtl">
 
-تانل: [BackPack](https://github.com/AminMGMT/BackPack) از AminMGMT · فونت: [Vazirmatn](https://github.com/rastikerdar/vazirmatn) (OFL) · [حمایت مالی](https://reymit.ir/alisanshirzad)
+تانل: [BackPack](https://github.com/AminMGMT/BackPack) از AminMGMT · فونت: [Estedad](https://github.com/aminabedi68/Estedad) (OFL) · [حمایت مالی](https://reymit.ir/alisanshirzad)
 
 </div>
