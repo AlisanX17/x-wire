@@ -1,0 +1,39 @@
+<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>پنل وایرگارد</title>
+<style>
+:root{color-scheme:light dark;--bg:#f6f8f8;--fg:#14252b;--mute:#667a80;--line:#d8e0e2;--a:#0b7a75}
+@media(prefers-color-scheme:dark){:root{--bg:#101b20;--fg:#e4eef0;--mute:#8ba0a6;--line:#263840;--a:#45c4b6}}
+*{box-sizing:border-box}body{margin:0 auto;max-width:640px;padding:32px 20px;background:var(--bg);color:var(--fg);font:15px/1.7 Vazirmatn,Tahoma,sans-serif}
+h1{font-size:22px;margin:0 0 24px}input,button{font:inherit;color:inherit;background:none;border:1px solid var(--line);border-radius:8px;padding:8px 14px}
+button{cursor:pointer}.main{background:var(--a);border-color:var(--a);color:var(--bg)}:focus-visible{outline:2px solid var(--a)}
+form{display:flex;gap:8px}input{flex:1;min-width:0}
+.p{border-bottom:1px solid var(--line);padding:16px 0}.p b{font-size:17px}.p b:before{content:"";display:inline-block;width:8px;height:8px;border-radius:9px;background:var(--line);margin-inline-end:8px}
+.p.live b:before{background:var(--a)}.off{opacity:.55}.m{color:var(--mute);font-size:13px}.act{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.act button,a{font-size:13px;padding:4px 10px}
+a{color:var(--a)}img{display:block;width:240px;margin-top:12px;background:#fff;padding:8px}[hidden]{display:none!important}#msg{color:#c4503d;min-height:26px}
+</style>
+<h1>پنل وایرگارد</h1>
+<form id="login" hidden><input type="password" id="pw" placeholder="رمز عبور" autocomplete="current-password"><button class="main">ورود</button></form>
+<main id="app" hidden><form id="add"><input id="name" dir="ltr" placeholder="نام کاربر، مثل ali" maxlength="15"><button class="main">ساخت کاربر</button></form><div id="list"></div></main>
+<div id="msg" role="alert"></div>
+<script>
+const $=i=>document.getElementById(i);let open=null,last='';
+async function api(path,body){const r=await fetch('api/'+path,body&&{method:'POST',headers:{'X-Panel':'1'},body:JSON.stringify(body)});
+if(r.status==401){$('app').hidden=true;$('login').hidden=false;throw Error(path=='login'?'رمز درست نیست':'')}
+const j=await r.json();if(!r.ok)throw Error(j.error||'درخواست انجام نشد');return j}
+const size=n=>n<1e6?(n/1e3).toFixed(0)+' KB':n<1e9?(n/1e6).toFixed(1)+' MB':(n/1e9).toFixed(2)+' GB';
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x)e.textContent=x;return e};
+async function draw(force){const peers=await api('peers');$('app').hidden=false;$('login').hidden=true;
+const sig=JSON.stringify([peers,open]);if(!force&&sig==last)return;last=sig;
+$('list').replaceChildren(...peers.map(p=>{const live=p.on&&Date.now()/1000-p.seen<180,d=el('div','p'+(live?' live':'')+(p.on?'':' off'));
+const info=el('div','m',`${p.on?(live?'متصل':'بدون اتصال'):'غیرفعال'}، دانلود ${size(p.tx)}، آپلود ${size(p.rx)}`),act=el('div','act');
+const btn=(t,f)=>{const b=el('button','',t);b.onclick=()=>f().catch(show);act.append(b)};
+btn(open==p.id?'بستن QR':'نمایش QR',async()=>{open=open==p.id?null:p.id;await draw()});
+btn(p.on?'غیرفعال کردن':'فعال کردن',async()=>{await api('toggle',{id:p.id});await draw()});
+btn('حذف',async()=>{if(confirm('کاربر '+p.name+' حذف شود؟')){await api('delete',{id:p.id});await draw()}});
+const a=el('a','','دانلود کانفیگ');a.href='api/conf/'+p.id;act.append(a);d.append(el('b','',p.name),info,act);
+if(open==p.id){const i=el('img');i.src='api/qr/'+p.id;i.alt='QR '+p.name;d.append(i)}return d}));
+if(!peers.length)$('list').append(el('p','m','هنوز کاربری ندارید. یک نام بنویسید و «ساخت کاربر» را بزنید.'))}
+const show=e=>$('msg').textContent=e.message;
+$('login').onsubmit=e=>{e.preventDefault();$('msg').textContent='';api('login',{password:$('pw').value}).then(()=>{$('pw').value='';return draw(true)}).catch(show)};
+$('add').onsubmit=e=>{e.preventDefault();$('msg').textContent='';api('add',{name:$('name').value.trim()}).then(()=>{$('name').value='';return draw()}).catch(show)};
+draw().catch(show);setInterval(()=>{if(!$('app').hidden)draw().catch(show)},5000);
+</script></html>
