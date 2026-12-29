@@ -24,7 +24,26 @@ bash <(curl -fsSL https://raw.githubusercontent.com/AlisanX17/X-WireGuard/main/i
 در فایروال دیتاسنتر ایران، برای نود شماره‌ی N پورت `3100+N` و پورت UDP `51900+N` باز باشد.
 
 ## آپدیت
-فایل‌های نسخه‌ی جدید را روی هر سرور بگیرید و `sudo bash scripts/update.sh` را اجرا کنید. ترتیب: اصلی، ایران، نودها.
+روی هر سرور همین یک دستور را اجرا کنید. ترتیب: سرور اصلی، ایران، نودها.
+
+</div>
+
+```bash
+bash <(curl -fsSL https://raw.githubusercontent.com/AlisanX17/X-WireGuard/main/install.sh) update
+```
+
+<div dir="rtl">
+
+## حذف
+سرویس‌های ایکس‌وایر را پاک می‌کند و از داده‌ها در `/root` یک نسخه نگه می‌دارد.
+
+</div>
+
+```bash
+bash <(curl -fsSL https://raw.githubusercontent.com/AlisanX17/X-WireGuard/main/install.sh) uninstall
+```
+
+<div dir="rtl">
 
 ## مستندات
 [API — فارسی و English](docs/API.md)

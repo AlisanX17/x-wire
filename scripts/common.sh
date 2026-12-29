@@ -4,7 +4,7 @@ step(){ echo -e "\n\e[1;33m▸ $*\e[0m"; }
 # Safe latency tuning; anything the kernel does not support is skipped.
 tune(){
   modprobe tcp_bbr 2>/dev/null || true
-  printf '%s\n' net.core.default_qdisc=fq net.ipv4.tcp_congestion_control=bbr net.core.rmem_max=8388608 net.core.wmem_max=8388608 net.ipv4.tcp_mtu_probing=1 >/etc/sysctl.d/98-x-wire-net.conf
+  printf '%s\n' net.core.default_qdisc=fq net.ipv4.tcp_congestion_control=bbr net.core.rmem_max=8388608 net.core.wmem_max=8388608 net.ipv4.tcp_mtu_probing=1 net.core.netdev_max_backlog=5000 net.core.rmem_default=1048576 net.core.wmem_default=1048576 net.netfilter.nf_conntrack_udp_timeout_stream=180 >/etc/sysctl.d/98-x-wire-net.conf
   sysctl -e -q -p /etc/sysctl.d/98-x-wire-net.conf 2>/dev/null || true
 }
 # Moves an old "wgpanel" install to the x-wire names; data is kept.

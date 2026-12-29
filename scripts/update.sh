@@ -7,9 +7,11 @@ cd "$(dirname "$(readlink -f "$0")")/.."
 migrate
 tune
 if [[ -f /etc/x-wire/node.json ]]; then install -m644 app/node.py /opt/x-wire/; systemctl restart x-wire-node; ok "Node updated"; exit 0; fi
+# Iran server: refresh the agent. The panel domain is asked only the first time.
 if [[ ! -f /etc/x-wire/db.json ]] && grep -q '^\[server\]' /etc/x-wire/tunnel.toml 2>/dev/null; then
-  read -rp "Panel domain: " DOMAIN; [[ $DOMAIN =~ ^[A-Za-z0-9.-]+$ ]] || die "Invalid domain"
-  iran_agent "$DOMAIN" "$(sed -n 's/^token = "\(.*\)"/\1/p' /etc/x-wire/tunnel.toml)"
+  DOMAIN=$(sed -n 's/.*"domain":"\([^"]*\)".*/\1/p' /etc/x-wire/iran.json 2>/dev/null || true)
+  [[ -n $DOMAIN ]] || read -rp "Panel domain (Enter to skip): " DOMAIN || true
+  if [[ $DOMAIN =~ ^[A-Za-z0-9.-]+$ ]]; then iran_agent "$DOMAIN" "$(sed -n 's/^token = "\(.*\)"/\1/p' /etc/x-wire/tunnel.toml)"; fi
 fi
 [[ -f /etc/x-wire/db.json ]] || { ok "Tunnel server is up to date"; exit 0; }
 cp /etc/x-wire/db.json "/etc/x-wire/db.backup-$(date +%s).json"

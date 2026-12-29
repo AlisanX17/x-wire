@@ -35,8 +35,11 @@ def amounts(b,p):
         if not 0<=days<=3650: raise ValueError
         p['start']=int(time.time()); p['exp']=p['start']+days*86400 if days else 0
 def account(d,s):
+    now=int(time.time())
     for p in d['peers']:
+        if p.get('cycle') and now-p.get('reset_at',now)>=p['cycle']*86400: p['down']=p['up']=0; p['reset_at']=now
         c=s.get(p['pub'])
+        if c and p.get('wait') and c['seen']>=p['start']: p['exp']=now+p['wait']; p['wait']=0
         if not c:
             if not p['node'] or state(p)!='active': p['last']=[0,0]
             continue
@@ -81,7 +84,7 @@ def stats():
         t,rep=NS.get(p.get('node'),(0,{}))
         if time.time()-t<60 and p['pub'] in rep: out[p['pub']]=dict(zip(('seen','rx','tx'),rep[p['pub']]))
     return out
-VERSION='0.0.5 beta'
+VERSION='1.0.0'
 def domain(): return C['endpoint'].rsplit(':',1)[0]
 def node_up(n): return time.time()-NS.get(n['id'],(0,))[0]<60
 IRAN=[0,None]
@@ -89,15 +92,34 @@ def tun(k,v=''):
     try: m=re.search(k+r' = "(\w+)"',open(D+'/tunnel.toml').read())
     except OSError: m=None
     return m[1] if m else v
-def net(d): return {'dns':'1.1.1.1, 1.0.0.1','mtu':1280,'keepalive':15,**d.get('net',{})}
+def net(d): return {'dns':'1.1.1.1, 1.0.0.1','mtu':1280,'keepalive':15,'ipv6':1,'lan':0,**d.get('net',{})}
 def node_key(n):
     return 'XWN2:'+base64.b64encode(f"{n['slot']} {domain()} {tun('transport','tcp')} {n['ttok']} {n['atok']}".encode()).decode()
 def edge(d,p):
     n=next((n for n in d['nodes'] if n['id']==p['node']),None)
     return (n['pub'],f"{domain()}:{51900+n['slot']}") if n else (d['pub'],C['endpoint'])
+PUBLIC='0.0.0.0/5, 8.0.0.0/7, 11.0.0.0/8, 12.0.0.0/6, 16.0.0.0/4, 32.0.0.0/3, 64.0.0.0/2, 128.0.0.0/3, 160.0.0.0/5, 168.0.0.0/6, 172.0.0.0/12, 172.32.0.0/11, 172.64.0.0/10, 172.128.0.0/9, 173.0.0.0/8, 174.0.0.0/7, 176.0.0.0/4, 192.0.0.0/9, 192.128.0.0/11, 192.160.0.0/13, 192.169.0.0/16, 192.170.0.0/15, 192.172.0.0/14, 192.176.0.0/12, 192.192.0.0/10, 193.0.0.0/8, 194.0.0.0/7, 196.0.0.0/6, 200.0.0.0/5, 208.0.0.0/4'
+def allowed(n): return (PUBLIC if n['lan'] else '0.0.0.0/0')+(', ::/0' if n['ipv6'] else '')
+def extras(d,p,b):
+    if 'name' in b and b['name']!=p.get('name'):
+        name=str(b['name'])
+        if not re.fullmatch(r'[A-Za-z0-9_-]{1,15}',name) or any(x['name']==name for x in d['peers']): raise Bad('name')
+        p['name']=name
+    if 'note' in b:
+        note=str(b['note']).strip()[:100]
+        if not note.replace('\u200c','').isprintable(): raise Bad('note')
+        p['note']=note
+    if 'cycle' in b:
+        c=int(b['cycle'] or 0)
+        if not 0<=c<=365: raise ValueError
+        if c!=p.get('cycle',0): p['cycle']=c; p['reset_at']=int(time.time())
+def amounts_first(b,p):
+    if b.get('days') not in (None,''):
+        p['wait']=0
+        if b.get('first') and p['exp']: p['wait']=p['exp']-p['start']; p['exp']=0
 def client(d,p):
     n=p['ip'].rsplit('.',1)[1]
-    return f"[Interface]\nPrivateKey = {p['key']}\nAddress = {p['ip']}/32, fd66:66::{n}/128\nDNS = {net(d)['dns']}\nMTU = {net(d)['mtu']}\n\n[Peer]\nPublicKey = {edge(d,p)[0]}\nPresharedKey = {p['psk']}\nEndpoint = {edge(d,p)[1]}\nAllowedIPs = 0.0.0.0/0, ::/0\nPersistentKeepalive = {net(d)['keepalive']}\n"
+    return f"[Interface]\nPrivateKey = {p['key']}\nAddress = {p['ip']}/32, fd66:66::{n}/128\nDNS = {net(d)['dns']}\nMTU = {net(d)['mtu']}\n\n[Peer]\nPublicKey = {edge(d,p)[0]}\nPresharedKey = {p['psk']}\nEndpoint = {edge(d,p)[1]}\nAllowedIPs = {allowed(net(d))}\nPersistentKeepalive = {net(d)['keepalive']}\n"
 def uri(d,p):
     n=p['ip'].rsplit('.',1)[1]
     q=urlencode({'publickey':edge(d,p)[0],'presharedkey':p['psk'],'address':f"{p['ip']}/32,fd66:66::{n}/128",'mtu':net(d)['mtu'],'keepalive':net(d)['keepalive']},quote_via=quote)
@@ -122,13 +144,16 @@ def operate(d,op,b):
         ip=next((f'10.66.0.{i}' for i in range(2,255) if f'10.66.0.{i}' not in used),None)
         if not ip: raise Bad('full')
         p={'id':secrets.token_hex(6),'name':name,'ip':ip,'on':True,'limit':0,'start':0,'exp':0,'down':0,'up':0,'devices':devices(b.get('devices')),'node':b.get('node') or '','sub':secrets.token_urlsafe(24)}
-        amounts(b,p); keys(p); d['peers'].append(p); return p
+        amounts(b,p); amounts_first(b,p); extras(d,p,{k:b[k] for k in ('note','cycle') if k in b}); keys(p); d['peers'].append(p); return p
     p=find(d['peers'],b.get('id'))
     if op=='edit':
         if 'devices' in b: p['devices']=devices(b['devices'])
         if 'node' in b and (b['node'] or '')!=p['node']: p['node']=b['node'] or ''; p['last']=[0,0]
-        amounts(b,p)
+        extras(d,p,b); amounts(b,p); amounts_first(b,p)
         if b.get('reset'): p['down']=p['up']=0
+    elif op=='renew':
+        if p.get('wait'): p['wait']+=30*86400
+        else: p['exp']=max(p['exp'],int(time.time()))+30*86400
     elif op=='toggle': p['on']=not p['on']
     elif op=='revoke': keys(p)
     elif op=='delete': d['peers'].remove(p)
@@ -151,14 +176,14 @@ def admin(d,op,b):
     if op=='key_del': d['api'].remove(find(d['api'],b.get('id'))); return {}
     raise KeyError
 def set_net(d,b):
-    x={**net(d),**{k:b[k] for k in ('dns','mtu','keepalive') if k in b}}
+    x={**net(d),**{k:b[k] for k in ('dns','mtu','keepalive','ipv6','lan') if k in b}}
     try: dns=', '.join(str(ipaddress.ip_address(i.strip())) for i in str(x['dns']).split(',')); m,k=int(x['mtu']),int(x['keepalive'])
     except ValueError: raise Bad('net')
     if not (1200<=m<=1420 and 0<=k<=60): raise Bad('net')
-    d['net']={'dns':dns,'mtu':m,'keepalive':k}
+    d['net']={'dns':dns,'mtu':m,'keepalive':k,'ipv6':int(str(x['ipv6'])=='1'),'lan':int(str(x['lan'])=='1')}
 def check(d):
     def walk(v):
-        if isinstance(v,str): assert v.isprintable()
+        if isinstance(v,str): assert v.replace('\u200c','').isprintable()
         elif isinstance(v,dict): [walk(x) for kv in v.items() for x in kv]
         elif isinstance(v,list): [walk(x) for x in v]
     try:
@@ -170,7 +195,7 @@ def check(d):
         for n in d.get('nodes',[]): assert type(n['slot']) is int and 0<n['slot']<200
     except Exception: raise Bad('backup')
 def view(d,p,s):
-    return {**{k:p[k] for k in ('id','name','ip','on','limit','exp','down','up','devices','node','sub')},'hw':[x['name'] for x in p['hwids'].values()],'state':state(p),'seen':max(p.get('seen',0),s.get(p['pub'],{}).get('seen',0))}
+    return {**{k:p[k] for k in ('id','name','ip','on','limit','exp','down','up','devices','node','sub')},'hw':[x['name'] for x in p['hwids'].values()],'state':state(p),'note':p.get('note',''),'cycle':p.get('cycle',0),'wait':p.get('wait',0),'seen':max(p.get('seen',0),s.get(p['pub'],{}).get('seen',0))}
 WEB=os.path.join(os.path.dirname(os.path.abspath(__file__)),'web')
 STATIC={'/':'index.html',**{'/'+f:f for f in ('style.css','app.js','logo.svg','arabic.woff2','latin.woff2')}}
 TYPES={'html':'text/html; charset=utf-8','css':'text/css','js':'text/javascript','svg':'image/svg+xml','woff2':'font/woff2'}
@@ -200,7 +225,11 @@ class H(BaseHTTPRequestHandler):
             if not p: return self.send(404,{})
             if info:
                 node=next((n['name'] for n in d['nodes'] if n['id']==p['node']),'')
-                return self.send(200,{**{k:p[k] for k in ('name','limit','exp','down','up','devices')},'count':len(p['hwids']),'state':state(p),'node':node,'now':int(time.time())})
+                return self.send(200,{**{k:p[k] for k in ('name','limit','exp','down','up','devices')},'count':len(p['hwids']),'open':not p['devices'],'wait':p.get('wait',0),'state':state(p),'node':node,'now':int(time.time())})
+            if info is None:
+                if p['devices'] or state(p)!='active': return self.send(403,{})
+                if self.path.endswith('?qr=1'): return self.send(200,run('qrencode','-t','SVG','-o','-',i=client(d,p)),'image/svg+xml')
+                return self.send(200,client(d,p),'text/plain',[('Content-Disposition',f'attachment; filename="{p["name"]}.conf"')])
             if not hw and 'text/html' in self.headers.get('Accept',''): return self.file('sub.html')
             if state(p)!='active': return self.send(403,'inactive','text/plain')
             if p['devices'] and hw not in p['hwids']:
@@ -230,7 +259,7 @@ class H(BaseHTTPRequestHandler):
                 if m=='DELETE': operate(d,'delete',{'id':parts[1]}); save(d); return self.send(200,{})
             if parts==['server'] and m=='GET': return self.send(200,{'main':usage(),'iran':IRAN[1] if time.time()-IRAN[0]<60 else None})
             if parts==['nodes'] and m=='GET': return self.send(200,[{'id':n['id'],'name':n['name'],'connected':node_up(n)} for n in d['nodes']])
-            if len(parts)==3 and parts[0]=='users' and m=='POST' and parts[2] in ('toggle','revoke','reset'):
+            if len(parts)==3 and parts[0]=='users' and m=='POST' and parts[2] in ('toggle','revoke','reset','renew'):
                 op,b=('edit',{'reset':True}) if parts[2]=='reset' else (parts[2],{})
                 p=operate(d,op,{**b,'id':parts[1]}); save(d); return self.send(200,full(p))
             self.send(404,{'error':'not_found'})
@@ -250,7 +279,7 @@ class H(BaseHTTPRequestHandler):
         path,_,query=self.path.partition('?')
         if path in STATIC: return self.file(STATIC[path])
         m=re.fullmatch(r'/sub/([\w-]{20,64})',path)
-        if m: return self.subscribe(m[1],query=='info=1')
+        if m: return self.subscribe(m[1],None if query in ('qr=1','conf=1') else query=='info=1')
         if not self.authed(): return self.send(401,{})
         d=load()
         if path=='/api/state':

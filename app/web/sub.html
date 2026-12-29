@@ -3,6 +3,7 @@
 <body class="subpage"><main class="card sub"><header><img src="/logo.svg" alt=""><h1 id="n"></h1><p id="s"></p></header>
 <div class="ring" id="r"><div><strong id="v"></strong><span id="vl"></span></div></div>
 <dl><dt id="a"></dt><dd id="av"></dd><dt id="b"></dt><dd id="bv"></dd><dt id="c"></dt><dd id="cv"></dd><dt id="d"></dt><dd id="dv"></dd></dl>
+<div id="x" hidden><img id="qr" alt="QR" style="width:100%;background:#fff;border-radius:18px;padding:10px"><a class="btn" id="dl" style="display:block"></a></div>
 <button class="main" id="cp"></button><button id="lg"></button></main>
 <script>
 const $=i=>document.getElementById(i);let fa=true,p;
@@ -14,7 +15,10 @@ $('a').textContent=T('زمان مانده','Time left');$('av').textContent=!p.e
 $('b').textContent=T('مصرف شده','Used');$('bv').textContent=G(u)+(p.limit?' / '+G(p.limit):'');
 $('c').textContent=T('دستگاه','Devices');$('cv').textContent=N(p.count)+' / '+(p.devices?N(p.devices):'∞');
 $('d').textContent=T('لوکیشن','Location');$('dv').textContent=p.node||T('سرور اصلی','Main server');
-$('cp').textContent=T('کپی لینک اشتراک','Copy subscription link');$('lg').textContent=T('English','فارسی')}
+$('cp').textContent=T('کپی لینک اشتراک','Copy subscription link');const open=p.open&&p.state=='active',base=location.pathname;$('x').hidden=!open;
+if(open){if(!$('qr').src)$('qr').src=base+'?qr=1';$('dl').href=base+'?conf=1';$('dl').textContent=T('دانلود کانفیگ','Download config')}
+if(p.wait)$('av').textContent=T('از اولین اتصال','From first connection');
+$('lg').textContent=T('English','فارسی')}
 $('lg').onclick=()=>{fa=!fa;draw()};
 $('cp').onclick=()=>{const u=location.href.split('?')[0];navigator.clipboard.writeText(u).then(()=>$('cp').textContent=fa?'کپی شد':'Copied',()=>prompt('',u))};
 fetch(location.pathname+'?info=1').then(r=>r.json()).then(j=>{p=j;draw()});

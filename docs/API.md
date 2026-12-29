@@ -17,6 +17,7 @@
 | `DELETE /users/{id}` | حذف |
 | `POST /users/{id}/toggle` | روشن و خاموش |
 | `POST /users/{id}/reset` | صفر کردن مصرف |
+| `POST /users/{id}/renew` | +30 روز |
 | `POST /users/{id}/revoke` | کلید جدید و آزاد کردن دستگاه‌ها |
 
 ```bash

@@ -9,7 +9,7 @@ ask(){ local v; while true; do read -rp "  $2${4:+ [$4]}: " v || die "No input";
 port(){ while true; do ask "$1" "$2" '^[1-9][0-9]{0,4}$' "$3"; ((${!1}<65536)) && [[ ! ${!1} =~ ^(80|443|8088)$ ]] && break; echo "  Use 1-65535, except 80, 443 and 8088."; done; }
 free(){ [[ -z $(ss -Hln$1 "sport = :$2") ]] || die "Port $2 ($1) is already in use"; }
 
-echo -e "\n\e[1;34m  X-Wire \e[33m0.0.5 beta\e[0m"
+echo -e "\n\e[1;34m  X-Wire \e[33m1.0.0\e[0m"
 migrate
 step "Which server is this?"
 echo "  1) Iran (install this first)   2) Kharej (panel)   3) Node (extra location)"

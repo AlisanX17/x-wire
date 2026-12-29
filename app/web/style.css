@@ -26,7 +26,7 @@ label{display:block;margin-bottom:8px;color:var(--mute)}label input:not([type=ch
 #app{display:grid;grid-template-columns:240px minmax(0,1fr);min-height:100vh}
 aside{position:sticky;top:16px;height:calc(100vh - 32px);margin:16px;margin-inline-end:0;background:var(--blue);color:#fff;border:1px solid var(--gold);border-radius:28px;box-shadow:0 18px 40px -18px #0b2a6f99;display:flex;flex-direction:column;align-items:center;gap:8px;padding:22px 14px;overflow:auto}
 aside img{width:72px;border-radius:22px;border:1px solid var(--gold)}aside b{color:var(--gold);font-size:22px}
-aside b::after,.sub header::after{content:"";display:block;height:3px;border-radius:3px;margin:4px auto;width:54px;background:linear-gradient(90deg,#1d7a50 33%,#fff 33% 66%,#a8233a 66%)}
+aside b::after,.sub header::after{display:none!important;content:"";display:block;height:3px;border-radius:3px;margin:4px auto;width:54px;background:linear-gradient(90deg,#1d7a50 33%,#fff 33% 66%,#a8233a 66%)}
 nav{display:flex;flex-direction:column;gap:5px;width:100%;margin-top:10px}nav button{display:flex;align-items:center;gap:10px;background:none;color:#fff;border-color:transparent}nav [aria-current=true]{background:var(--gold);color:var(--blue);font-weight:700}aside small{margin-top:auto}
 svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
 dialog{margin:auto;max-height:90vh;width:min(94vw,440px)}.row.head>button{flex:0}[aria-pressed=true]{background:var(--a);color:var(--on)}
@@ -52,3 +52,7 @@ form.setting label{display:block;margin-bottom:8px}form.setting input{display:bl
 .enter>*{animation:up .45s cubic-bezier(.2,.8,.2,1) both}.enter>:nth-child(2){animation-delay:.06s}.enter>:nth-child(3){animation-delay:.12s}.enter>:nth-child(n+4){animation-delay:.18s}
 @keyframes up{from{opacity:0;transform:translateY(10px)}}dialog[open]{animation:up .3s cubic-bezier(.2,.8,.2,1)}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
+/* 1.0 */
+html{scrollbar-width:none}*{scrollbar-width:none}::-webkit-scrollbar{display:none}
+.card,dialog{border-radius:22px}button,input,select,.btn{border-radius:14px}aside{border-radius:30px}
+@media(max-width:700px){nav button{font-size:10px;padding-inline:0}}
