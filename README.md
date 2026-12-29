@@ -45,6 +45,17 @@ bash <(curl -fsSL https://raw.githubusercontent.com/AlisanX17/X-WireGuard/main/i
 
 <div dir="rtl">
 
+## حذف کامل
+ایکس‌وایر، داده‌ها و همه‌ی بکاپ‌های روی سرور را پاک می‌کند. برگشت ندارد.
+
+</div>
+
+```bash
+bash <(curl -fsSL https://raw.githubusercontent.com/AlisanX17/X-WireGuard/main/install.sh) purge
+```
+
+<div dir="rtl">
+
 ## مستندات
 [API — فارسی و English](docs/API.md)
 
