@@ -37,3 +37,14 @@ iran_agent(){
   printf '[Service]\nExecStart=/usr/bin/python3 /opt/x-wire/iran.py\nRestart=always\n[Install]\nWantedBy=multi-user.target\n' >/etc/systemd/system/x-wire-iran.service
   systemctl daemon-reload; systemctl enable -q x-wire-iran; systemctl restart x-wire-iran
 }
+# Some releases have no caddy package: fall back to the official binary.
+install_caddy(){
+  command -v caddy >/dev/null && return 0
+  DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 install -y -qq caddy >/dev/null 2>&1 && return 0
+  local a v=2.8.4 f t u; a=$(dpkg --print-architecture); f=caddy_${v}_linux_$a.tar.gz; u=https://github.com/caddyserver/caddy/releases/download/v$v; t=$(mktemp -d)
+  curl -fsSL --retry 3 -o "$t/$f" "$u/$f" && curl -fsSL --retry 3 -o "$t/sums" "$u/caddy_${v}_checksums.txt" || die "Could not download Caddy"
+  (cd "$t" && grep " $f\$" sums | sha512sum -c --quiet) || die "Caddy checksum mismatch"
+  tar xzf "$t/$f" -C "$t"; install -m755 "$t/caddy" /usr/bin/caddy
+  printf '[Unit]\nAfter=network-online.target\nWants=network-online.target\n[Service]\nEnvironment=XDG_DATA_HOME=/var/lib XDG_CONFIG_HOME=/etc\nExecStart=/usr/bin/caddy run --config /etc/caddy/Caddyfile\nRestart=always\n[Install]\nWantedBy=multi-user.target\n' >/etc/systemd/system/caddy.service
+  systemctl daemon-reload
+}

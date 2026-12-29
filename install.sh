@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Usage: install.sh [update|uninstall]
 set -euo pipefail
+export XW_CWD=$PWD
 S=scripts/install.sh; [[ ${1:-} == update ]] && S=scripts/update.sh
 [[ ${1:-} == uninstall ]] && S=scripts/uninstall.sh
 H=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)

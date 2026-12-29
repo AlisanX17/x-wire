@@ -42,6 +42,9 @@ def apply(nodes):
             ctl('disable','--now','x-wire-'+os.path.basename(path)[:-5]); os.remove(path)
 if __name__=='__main__':
     C=json.load(open('/etc/x-wire/iran.json'))
+    import socket
+    real=socket.getaddrinfo
+    socket.getaddrinfo=lambda h,*a,**k: real('127.0.0.1' if h==C['domain'] else h,*a,**k)
     while True:
         try:
             q=urllib.request.Request(f"https://{C['domain']}/iran/sync",json.dumps(usage()).encode(),{'Authorization':'Bearer '+C['token']})
