@@ -23,6 +23,12 @@ s3:['روی سرور نود همان دستور، گزینه‌ی ۳ و همان
 s4:['بعد از «وصل»، در فرم کاربر این لوکیشن را انتخاب کنید و اشتراک را بروزرسانی کنید.','Once connected, pick this location for a user, then refresh their subscription.'],
 quick:['دسترسی سریع','Quick actions'],try:['نمونه درخواست','Example request'],copyEx:['کپی نمونه','Copy example'],
 copyCmd:['کپی دستور نصب','Copy install command']});
+Object.assign(D,{s2:['روی سرور نود دستور زیر را اجرا کنید.','Run the command below on the node server.'],s3:['گزینه‌ی ۳ را بزنید و کلید را بچسبانید.','Pick option 3 and paste the key.'],
+res:['منابع سرور','Server resources'],srvMain:['سرور اصلی','Main server'],srvIran:['سرور ایران','Iran server'],noIran:['گزارشی نرسیده؛ سرور ایران را آپدیت کنید.','No report yet; update the Iran server.'],
+oldp:['رمز فعلی','Current password'],newp:['رمز جدید (حداقل ۸ نویسه)','New password (8+ characters)'],conn:['تنظیمات اتصال','Connection settings'],connHelp:['بعد از تغییر، کاربران اشتراک را بروزرسانی کنند.','Users must refresh their subscription afterwards.'],
+docs:['مستندات کامل API','Full API documentation'],e_old_pass:['رمز فعلی درست نیست','Current password is wrong'],e_short_pass:['رمز کوتاه است','Password is too short'],e_net:['مقدار اتصال نامعتبر است','Invalid connection value'],ok:['ذخیره شد','Saved']});
+const gauge=(n,u)=>`<div class="card"><h2>${t(n)}</h2>${u?['cpu','ram','disk'].map(k=>`<div class="res" dir="ltr"><span>${k.toUpperCase()}</span><span class="meter"><i style="width:${Number(u[k])}%;--c:var(${u[k]>85?'--red':u[k]>65?'--warn':'--ok'})"></i></span><b>${Number(u[k])}%</b></div>`).join(''):`<p class="muted">${t('noIran')}</p>`}</div>`;
+const inp=(n,k,v,type='text')=>`<label>${t(k)}<input name="${n}" type="${type}" value="${esc(v)}" required></label>`;
 const CMD='bash <(curl -fsSL https://raw.githubusercontent.com/AlisanX17/X-WireGuard/main/install.sh)';
 const example=()=>`curl -H "Authorization: Bearer KEY" ${location.origin}/v1/users`;
 const ICON={home:'M3 11l9-8 9 8v10h-6v-6H9v6H3z',users:'M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-4 3-7 7-7s7 3 7 7M17 4a4 4 0 010 7M18 14c2 1 4 3 4 7',nodes:'M3 4h18v6H3zM3 14h18v6H3zM7 7h.1M7 17h.1',api:'M8 6l-6 6 6 6M16 6l6 6-6 6',settings:'M4 6h10M18 6h2M4 12h4M12 12h8M4 18h10M18 18h2M16 4v4M10 10v4M16 16v4',sun:'M12 8a4 4 0 100 8 4 4 0 000-8zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19',moon:'M20 14A8 8 0 1110 4a7 7 0 0010 10z'};
@@ -57,6 +63,7 @@ home(){const v=[...Array(30)].map((_,i)=>S.daily[new Date((S.now-(29-i)*86400)*1
 const warn=P.filter(p=>p.state=='full'||p.state=='expired'||(p.state=='active'&&((p.exp&&p.exp-S.now<3*86400)||(p.limit&&used(p)>p.limit*.9))));
 return`<div class="card quick"><h2>${t('quick')}</h2><div class="row">${['users','nodes','api','settings'].map(k=>btn('page',icon(k)+' '+t(k),'',k)).join('')}</div>${S.nodes.map(n=>`<span class="pill">${dot(n.up?'--green':'--red')}${esc(n.name)}</span>`).join('')}</div>
 <div class="card hero">${[['month',size(v.reduce((a,b)=>a+b))],['today',size(v[29])],['online',fa(P.filter(online).length)]].map(([k,x])=>`<div><span>${t(k)}</span><strong>${x}</strong></div>`).join('')}<div class="chart">${v.map(x=>`<i style="height:${x/max*100}%" title="${size(x)}"></i>`).join('')}</div></div>
+<div class="two">${gauge('srvMain',S.sys.main)}${gauge('srvIran',S.sys.iran)}</div>
 <div class="counts">${['active','off','full','expired'].map(k=>btn('filter',`<span>${t(k)}</span><b>${fa(P.filter(p=>p.state==k).length)}</b>`,'',k)).join('')}</div>
 <div class="two"><div class="card"><h2>${t('alerts')}</h2>${warn.slice(0,6).map(p=>line(p,p.state=='full'?t('full'):p.limit&&used(p)>p.limit*.9?remain(p):left(p))).join('')||empty('calm')}</div>
 <div class="card"><h2>${t('tops')}</h2>${P.filter(used).sort((a,b)=>used(b)-used(a)).slice(0,5).map(p=>line(p,size(used(p)))).join('')||empty('noUse')}</div></div>`},
@@ -69,6 +76,7 @@ api(){const u=location.origin+'/v1';return`<form class="card bar" data-f="key_ad
 ${token?`<div class="card secret"><p>${t('once')}</p><code>${esc(token)}</code><div class="row">${btn('copytoken',t('copyK'),'main')}</div></div>`:''}
 <div class="card">${S.api.map(k=>`<div class="line"><span>${esc(k.name)}</span>${btn('key_del',t('del'),'danger',k.id)}</div>`).join('')||empty()}</div>
 <div class="card"><h2>${t('try')}</h2><code>${esc(example())}</code><div class="row">${btn('copyex',t('copyEx'),'main')}</div></div>
+<a class="btn main" href="https://github.com/AlisanX17/X-WireGuard/blob/main/docs/API.md" target="_blank" rel="noopener">${t('docs')}</a>
 <pre class="card" dir="ltr">Authorization: Bearer &lt;key&gt;
 
 GET    ${u}/info
@@ -79,6 +87,8 @@ PATCH  ${u}/users/{id}   {"gb"} {"days"} {"devices"}
 DELETE ${u}/users/{id}</pre>`},
 settings(){const dark=document.documentElement.dataset.theme=='dark';return`<div class="card setting"><h2>${t('look')}</h2><div class="row"><button data-a="theme" data-id="light" aria-label="light" aria-pressed="${!dark}">${icon('sun')}</button><button data-a="theme" data-id="dark" aria-label="dark" aria-pressed="${dark}">${icon('moon')}</button></div>
 <h2>${t('lang')}</h2><div class="row"><button data-a="lang" data-id="fa" aria-pressed="${lang=='fa'}">فارسی</button><button data-a="lang" data-id="en" aria-pressed="${lang=='en'}">English</button></div><div class="row">${btn('logout',t('logout'),'danger')}</div></div>
+<form class="card setting" data-f="password"><h2>${t('password')}</h2>${inp('old','oldp','','password')}${inp('new','newp','','password')}<button class="main">${t('save')}</button></form>
+<form class="card setting" data-f="net"><h2>${t('conn')}</h2><p class="muted">${t('connHelp')}</p><label>DNS<input name="dns" dir="ltr" value="${esc(S.net.dns)}"></label><label>MTU<input name="mtu" type="number" min="1200" max="1420" value="${S.net.mtu}"></label><label>Keepalive<input name="keepalive" type="number" min="0" max="60" value="${S.net.keepalive}"></label><button class="main">${t('save')}</button></form>
 <div class="card setting"><h2>${t('backup')}</h2><p class="muted">${t('bkHelp')}</p><div class="row"><a class="btn main" href="/api/backup" download>${t('dl')}</a>${btn('pick',t('imp'))}</div><input type="file" id="file" accept=".json" hidden></div>`}};
 const nodeName=id=>esc(S.nodes.find(n=>n.id==id)?.name||t('main'));
 function rows(){const l=S.peers.filter(p=>(p.name.toLowerCase().includes(q.toLowerCase())||p.ip.includes(q))&&is(p,filter));
@@ -89,6 +99,7 @@ document.querySelector('nav').innerHTML=['home','users','nodes','api','settings'
 $('title').textContent=t(page);$('new').hidden=page!='home'&&page!='users';
 const html=views[page](),typing=$('page').contains(document.activeElement)&&/INPUT|SELECT/.test(document.activeElement.tagName);
 if(force||(!typing&&html!=last))$('page').innerHTML=last=html;
+if(force){$('page').classList.remove('enter');void $('page').offsetWidth;$('page').classList.add('enter')}
 if(sel)sheet()}
 let shown='';
 function sheet(){const p=S.peers.find(x=>x.id==sel);if(!p){$('sheet').close();return}
@@ -117,7 +128,7 @@ else if(a=='toggle')send(a,p.id);else if(confirm(t('sure')))send(a,a=='node_del'
 document.addEventListener('submit',e=>{e.preventDefault();const f=e.target;
 if(f.id=='login')return api('login',{password:$('pass').value}).then(()=>{$('pass').value='';return load()}).catch(fail);
 const op=f.dataset.f,b=Object.fromEntries(new FormData(f));b.id=f.dataset.id;b.reset=!!b.zero;
-api(op,b).then(async j=>{$('edit').close();document.activeElement.blur();if(j.token)token=j.token;f.reset();await load();render(1);if(op=='add'||op=='edit')open_(j.id);if(j.key)copy(j.key)}).catch(fail)});
+api(op,b).then(async j=>{$('edit').close();document.activeElement.blur();if(j.token)token=j.token;f.reset();await load();render(1);if(op=='add'||op=='edit')open_(j.id);if(j.key)copy(j.key);if(op=='net'||op=='password')say(t('ok'))}).catch(fail)});
 document.addEventListener('input',e=>{if(e.target.id=='q'){q=e.target.value;$('list').innerHTML=rows()}if(e.target.id=='sort'){sort=e.target.value;$('list').innerHTML=rows()}});
 document.addEventListener('change',async e=>{const f=e.target;if(f.id!='file'||!f.files[0])return;
 try{if(confirm(t('impSure'))){let d;try{d=JSON.parse(await f.files[0].text())}catch{throw Error('backup')}await api('restore',d);await load();say(t('done'))}}catch(x){fail(x)}f.value=''});

@@ -9,12 +9,12 @@ ask(){ local v; while true; do read -rp "  $2${4:+ [$4]}: " v || die "No input";
 port(){ while true; do ask "$1" "$2" '^[1-9][0-9]{0,4}$' "$3"; ((${!1}<65536)) && [[ ! ${!1} =~ ^(80|443|8088)$ ]] && break; echo "  Use 1-65535, except 80, 443 and 8088."; done; }
 free(){ [[ -z $(ss -Hln$1 "sport = :$2") ]] || die "Port $2 ($1) is already in use"; }
 
-echo -e "\n\e[1;34m  X-Wire \e[33m0.0.4 beta\e[0m"
+echo -e "\n\e[1;34m  X-Wire \e[33m0.0.5 beta\e[0m"
 migrate
 step "Which server is this?"
-echo "  1) Iran (install this first)   2) Kharej (panel)   3) Node (extra location)   4) Add a node tunnel (on Iran)"
-ask ROLE "Server" '^[1-4]$'
-if [[ $ROLE -ge 3 ]]; then
+echo "  1) Iran (install this first)   2) Kharej (panel)   3) Node (extra location)"
+ask ROLE "Server" '^[1-3]$'
+if [[ $ROLE == 3 ]]; then
   ask KEY "Install key from the panel (Nodes page)" '^XWN2:[A-Za-z0-9+/=]+$'
   read -r SLOT DOMAIN T TT AT <<<"$(base64 -d <<<"${KEY#XWN2:}")"
   [[ $SLOT =~ ^[0-9]{1,3}$ && -n $AT ]] || die "Invalid key"
@@ -26,6 +26,7 @@ elif [[ $ROLE == 1 ]]; then
   echo "  WebSocket: 7) ws 8) wsmux 9) wss 10) wssmux   ICMP: 11) xdi"
   echo "  Gaming: 5) kcp or 6) quic usually give lower ping if your network allows UDP."
   ask N "Transport" '^([1-9]|1[01])$' 1; T=${L[$((N-1))]}
+  ask DOMAIN "Panel domain (A record to this server)" '^[A-Za-z0-9.-]+\.[A-Za-z]{2,}$'
   port TPORT "Tunnel port" 3080
   while true; do port WPORT "WireGuard port" 51820; [[ $WPORT != "$TPORT" ]] && break; echo "  Ports must differ."; done
 else
@@ -49,18 +50,11 @@ fi
 mkdir -p /etc/x-wire; chmod 700 /etc/x-wire
 unit(){ printf '[Unit]\nAfter=network-online.target %s\nWants=network-online.target\n[Service]\nExecStart=%s\nRestart=always\nRestartSec=3\nLimitNOFILE=1048576\n[Install]\nWantedBy=multi-user.target\n' "${3:-}" "$2" >/etc/systemd/system/$1.service; systemctl daemon-reload; systemctl enable -q $1; systemctl restart $1; }
 allow(){ if command -v ufw >/dev/null && ufw status | grep -q "Status: active"; then for r in "$@"; do ufw allow "$r" >/dev/null; done; fi; }
-if [[ $ROLE == 4 ]]; then
-  CONF=/etc/x-wire/node$SLOT.toml; TLS=""
-  [[ $T == wss* ]] && TLS=$'tls_cert = "/etc/x-wire/cert.pem"\ntls_key = "/etc/x-wire/key.pem"'
-  printf '[server]\nbind_addr = "0.0.0.0:%s"\ntransport = "%s"\ntoken = "%s"\naccept_udp = true\nports = ["%s"]\n%s\n' $TPORT $T $TT $WPORT "$TLS" >$CONF; chmod 600 $CONF
-  unit x-wire-node$SLOT "/usr/local/bin/backpack -c $CONF"; allow $TPORT $WPORT/udp
-  ok "Node tunnel ready (TCP/UDP $TPORT, UDP $WPORT). Now run option 3 on the node with the same key."; exit 0
-fi
 if [[ $ROLE == 3 ]]; then
   apt-get install -y -qq wireguard-tools iptables python3 >/dev/null
   WAN=$(ip -4 route show default | awk '{print $5; exit}'); umask 077; mkdir -p /etc/wireguard /opt/x-wire
   printf '[client]\nremote_addr = "%s:%s"\ntransport = "%s"\ntoken = "%s"\n' $DOMAIN $TPORT $T $TT >/etc/x-wire/tunnel.toml
-  R="iptables -t nat -A POSTROUTING -s 10.66.0.0/24 -o $WAN -j MASQUERADE; iptables -I FORWARD -i %i -j ACCEPT; iptables -I FORWARD -o %i -j ACCEPT"
+  R="iptables -t nat -A POSTROUTING -s 10.66.0.0/24 -o $WAN -j MASQUERADE; iptables -I FORWARD -i %i -j ACCEPT; iptables -I FORWARD -o %i -j ACCEPT; iptables -t mangle -A FORWARD -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu"
   D=${R// -A / -D }; D=${D// -I / -D }
   systemctl stop wg-quick@xwnode 2>/dev/null || true
   printf '[Interface]\nPrivateKey = %s\nAddress = 10.66.0.1/24\nMTU = 1280\nPostUp = sysctl -qw net.ipv4.ip_forward=1; %s\nPostDown = %s\n' "$(wg genkey)" "$R" "$D" >/etc/wireguard/xwnode.conf
@@ -94,6 +88,7 @@ allow(){ if command -v ufw >/dev/null && ufw status | grep -q "Status: active"; 
 if [[ $ROLE == 1 ]]; then
   allow "$TPORT" 80/tcp 443/tcp "$WPORT/udp"
   [[ $T == xdi ]] && echo "Note: ICMP must be allowed in the datacenter firewall."
+  iran_agent "$DOMAIN" "$TOKEN"
   echo; ok "Iran server is ready. Now run the installer on the Kharej server and paste this code:"
   echo -e "\n  \e[1;36mXW1:$T:$TPORT:$WPORT:$TOKEN\e[0m\n"
   exit 0

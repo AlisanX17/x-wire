@@ -6,6 +6,11 @@ cd "$(dirname "$(readlink -f "$0")")/.."
 [[ -d /etc/x-wire || -d /etc/wgpanel ]] || die "X-Wire is not installed here"
 migrate
 tune
+if [[ -f /etc/x-wire/node.json ]]; then install -m644 app/node.py /opt/x-wire/; systemctl restart x-wire-node; ok "Node updated"; exit 0; fi
+if [[ ! -f /etc/x-wire/db.json ]] && grep -q '^\[server\]' /etc/x-wire/tunnel.toml 2>/dev/null; then
+  read -rp "Panel domain: " DOMAIN; [[ $DOMAIN =~ ^[A-Za-z0-9.-]+$ ]] || die "Invalid domain"
+  iran_agent "$DOMAIN" "$(sed -n 's/^token = "\(.*\)"/\1/p' /etc/x-wire/tunnel.toml)"
+fi
 [[ -f /etc/x-wire/db.json ]] || { ok "Tunnel server is up to date"; exit 0; }
 cp /etc/x-wire/db.json "/etc/x-wire/db.backup-$(date +%s).json"
 # Stop WireGuard with the old rules, rewrite its config, then start it again.

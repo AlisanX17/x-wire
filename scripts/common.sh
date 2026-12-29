@@ -26,7 +26,14 @@ migrate(){
 }
 deploy(){
   install -d /opt/x-wire/web
-  install -m644 app/server.py /opt/x-wire/
+  install -m644 app/server.py app/iran.py /opt/x-wire/
   install -m644 app/web/* /opt/x-wire/web/
   rm -f /opt/x-wire/web/font.woff2
+}
+# Iran agent: node tunnels and server usage for the panel.
+iran_agent(){
+  apt-get install -y -qq python3 >/dev/null; install -d /opt/x-wire; install -m644 app/iran.py /opt/x-wire/
+  printf '{"domain":"%s","token":"%s"}' "$1" "$(printf 'iran%s' "$2" | sha256sum | cut -d' ' -f1)" >/etc/x-wire/iran.json; chmod 600 /etc/x-wire/iran.json
+  printf '[Service]\nExecStart=/usr/bin/python3 /opt/x-wire/iran.py\nRestart=always\n[Install]\nWantedBy=multi-user.target\n' >/etc/systemd/system/x-wire-iran.service
+  systemctl daemon-reload; systemctl enable -q x-wire-iran; systemctl restart x-wire-iran
 }
